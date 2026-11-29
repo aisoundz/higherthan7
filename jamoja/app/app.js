@@ -1,10 +1,18 @@
-import * as E from './engine.js?v=20261127zh';
-import * as R from './rec.js?v=20261127zh';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261127zh';
+import * as E from './engine.js?v=20261130a';
+import * as R from './rec.js?v=20261130a';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
 const avUrl = p => p && p.avatar ? storage.url(p.avatar) : '';
+// A picture that fails on a weak connection retries twice, then hides itself so the tile shows a clean dark placeholder, never a broken "?" icon.
+document.addEventListener('error', e => {
+  const im = e.target; if (!(im instanceof HTMLImageElement) || im.src.startsWith('blob:') || im.src.startsWith('data:')) return;
+  const n = +(im.dataset.retry || 0);
+  if (n < 2) { im.dataset.retry = n + 1; const base = im.src.replace(/([?&])r=\d+$/, ''); setTimeout(() => { if (im.isConnected) im.src = base + (base.includes('?') ? '&' : '?') + 'r=' + (n + 1); }, 1200 * (n + 1)); }
+  else { im.style.visibility = 'hidden'; im.classList.add('imgfail'); }
+}, true);
+window.addEventListener('online', () => document.querySelectorAll('img.imgfail').forEach(im => { im.classList.remove('imgfail'); im.style.visibility = ''; im.dataset.retry = 0; im.src = im.src.replace(/([?&])r=\d+$/, '') + (im.src.includes('?') ? '&' : '?') + 'r=9'; }));
 const avatar = (p, px = 40) => avUrl(p) ? `<img class="avi" src="${esc(avUrl(p))}" alt="" style="width:${px}px;height:${px}px">` : `<span class="avi" style="width:${px}px;height:${px}px;font-size:${Math.round(px * 0.42)}px">${esc(ini(p && p.name))}</span>`;
 const ago = t => { const s2 = (Date.now() - new Date(t)) / 1000; return s2 < 60 ? 'now' : s2 < 3600 ? Math.floor(s2 / 60) + 'm' : s2 < 86400 ? Math.floor(s2 / 3600) + 'h' : s2 < 604800 ? Math.floor(s2 / 86400) + 'd' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const ytId = u => { const m = /(?:youtu\.be\/|[?&]v=|\/(?:live|shorts|embed)\/)([A-Za-z0-9_-]{11})/.exec(u || ''); return m ? m[1] : null; };
@@ -17,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261127zh';
+const APP_V = '20261130a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
