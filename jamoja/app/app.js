@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261130a';
-import * as R from './rec.js?v=20261130a';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130a';
+import * as E from './engine.js?v=20261130b';
+import * as R from './rec.js?v=20261130b';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130b';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261130a';
+const APP_V = '20261130b';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -570,7 +570,7 @@ function openViewer(o) {
 // TikTok-style: comments slide up over the video while it keeps playing; plays can be rated 1-10.
 function viewerSocial(ov, o, v) {
   const ck = o.ck || (o.hid ? 'highlight' : ''), cid = o.cid || o.hid; if (!ck || !cid) return;
-  ov.insertAdjacentHTML('beforeend', `<div class="vrail">${o.hid ? `<button class="vbtn" data-rate><span>🔥</span><b class="vrt">Rate</b></button>` : ''}<button class="vbtn" data-cms><span>💬</span><b class="vcn">·</b></button></div>
+  ov.insertAdjacentHTML('beforeend', `<div class="vrail">${o.hid ? `<button class="vbtn" data-rate><span>🔥</span><b class="vrt">Rate</b></button>` : ''}<button class="vbtn" data-cms><span>💬</span><b class="vcn">·</b></button><button class="vbtn" data-vshare aria-label="Share"><span>↗</span><b>Share</b></button></div>
     <div class="vrate" hidden><p>How good was that play?</p><div>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-sc="${n}">${n}</button>`).join('')}</div></div>
     <div class="vsheet" hidden><div class="vsh"><i></i><b>Comments</b><button data-csx aria-label="Close comments">✕</button></div><div class="cl"></div>${ME ? `<form class="cf"><textarea class="t" rows="1" maxlength="500" placeholder="Add a comment…" aria-label="Comment"></textarea><button class="btn">Send</button></form>` : `<a class="btn w" href="#/login?mode=up">Sign up free to comment</a>`}</div>`);
   const sheet = ov.querySelector('.vsheet'), cl = sheet.querySelector('.cl'), vcn = ov.querySelector('.vcn');
@@ -584,6 +584,13 @@ function viewerSocial(ov, o, v) {
   ov.addEventListener('click', async e => {
     if (e.target.closest('[data-cms]')) return sheet.hidden ? openSheet() : closeSheet();
     if (e.target.closest('[data-csx]')) return closeSheet();
+    if (e.target.closest('[data-vshare]')) {
+      let url = shareBase() + '#/p/' + cid;
+      if (ck === 'highlight') { const gid = await highlights.gameOf(cid).catch(() => null); url = shareBase() + (gid ? '#/g/' + gid : '#/'); }
+      if (navigator.share) navigator.share({ title: 'Jamoja', text: ck === 'highlight' ? 'Watch the play on Jamoja.' : 'Check this on Jamoja.', url }).catch(() => {});
+      else { navigator.clipboard.writeText(url).then(() => toast('Link copied.')).catch(() => toast(url)); }
+      return;
+    }
     if (e.target.closest('[data-rate]')) { if (!ME) return go('#/login?mode=up'); rate.hidden = !rate.hidden; return; }
     const sc = e.target.closest('[data-sc]');
     if (sc) { try { await ratings.set(o.hid, +sc.dataset.sc); track('play_rate', { s: +sc.dataset.sc }); const r = await ratings.get(o.hid, ME.id); showRating(r); toast(`You rated it ${sc.dataset.sc}. Average ${r.avg.toFixed(1)} from ${r.n}.`); setTimeout(() => { rate.hidden = true; }, 500); } catch (err) { toast(err.message); } return; }
@@ -1964,7 +1971,7 @@ async function profilePage(handle) {
   });
   grid.onclick = e => {
     const pv = e.target.closest('[data-pv2]');
-    if (pv) { const x = mine.find(y => y.id === pv.dataset.pv2); if (!x) return; const cap = `${x.body ? nl(x.body) + '<br>' : ''}<a href="#/p/${x.id}">🔥 ${x.fire || 0} · Comments and more →</a>`; if (x.kind === 'video') openViewer({ video: storage.url(x.media), poster: storage.url(x.poster), cap }); else openViewer({ img: storage.url(x.media), cap }); return; }
+    if (pv) { const x = mine.find(y => y.id === pv.dataset.pv2); if (!x) return; const cap = `${x.body ? nl(x.body) + '<br>' : ''}<a href="#/p/${x.id}">🔥 ${x.fire || 0} · Comments and more →</a>`; if (x.kind === 'video') openViewer({ video: storage.url(x.media), poster: storage.url(x.poster), cap, ck: 'post', cid: x.id }); else openViewer({ img: storage.url(x.media), cap, ck: 'post', cid: x.id }); return; }
     const b2 = e.target.closest('[data-play]'); if (!b2) return;
     const h = hs.find(x => x.id === b2.dataset.play); if (!h) return;
     openViewer({ video: storage.url(h.path), poster: storage.url(h.poster), hid: h.id, cap: `<b>${esc(h.play_type || h.label)}</b> <a href="#/g/${h.game_id}">${esc(h.game ? h.game.title : 'Open the game')} →</a>` });

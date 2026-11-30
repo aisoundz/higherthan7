@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261130a';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261130b';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -159,6 +159,7 @@ export const players = {
 };
 
 export const highlights = {
+  async gameOf(id) { if (sb) { const { data } = await sb.from('highlights').select('game_id').eq('id', id).maybeSingle(); return data && data.game_id; } return (M.highlights[id] || {}).game_id; },
   async list(gameId) {
     if (sb) return chk(await sb.from('highlights').select('*').eq('game_id', gameId).order('created_at'));
     return Object.values(M.highlights).filter(h => h.game_id === gameId).sort((a, b) => a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
