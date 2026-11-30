@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261130c';
-import * as R from './rec.js?v=20261130c';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130c';
+import * as E from './engine.js?v=20261130d';
+import * as R from './rec.js?v=20261130d';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130d';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261130c';
+const APP_V = '20261130d';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -87,6 +87,7 @@ async function shareMedia({ path, kind = 'video', who = '', play = '', text, lin
   const line = text || [who && play ? `${who}'s ${play.toLowerCase()} on Jamoja` : who ? `${who} on Jamoja` : 'Watch this on Jamoja'].join('');
   const linkOnly = async () => { if (navigator.share) await navigator.share({ title: 'Jamoja', text: line, url: link }).catch(() => {}); else { await navigator.clipboard.writeText(link).catch(() => {}); toast('Link copied.'); } };
   try {
+    return await linkOnly(); // one tap: share the link right away (the preview picture comes from the share page)
     const type = kind === 'photo' ? 'image/jpeg' : 'video/mp4';
     const canFiles = path && navigator.canShare && navigator.canShare({ files: [new File([new Blob()], kind === 'photo' ? 'x.jpg' : 'x.mp4', { type })] });
     if (!canFiles) return await linkOnly();
