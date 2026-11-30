@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261130b';
-import * as R from './rec.js?v=20261130b';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130b';
+import * as E from './engine.js?v=20261130c';
+import * as R from './rec.js?v=20261130c';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130c';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261130b';
+const APP_V = '20261130c';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -79,23 +79,43 @@ function watermark(who, play) {
   x.fillText(line || 'EVERY GAME. SEEN.', 14, 46);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/png'));
 }
+// Share the real thing: the video (or photo) itself goes into the message, with a line of context and the link.
+// Getting the file ready takes a moment, so a small sheet shows progress, then a fresh tap sends it (iPhone only allows the share menu right after a tap).
 let sharing = false;
-async function shareClip(h, who, link) {
+async function shareMedia({ path, kind = 'video', who = '', play = '', text, link }) {
   if (sharing) return; sharing = true;
+  const line = text || [who && play ? `${who}'s ${play.toLowerCase()} on Jamoja` : who ? `${who} on Jamoja` : 'Watch this on Jamoja'].join('');
+  const linkOnly = async () => { if (navigator.share) await navigator.share({ title: 'Jamoja', text: line, url: link }).catch(() => {}); else { await navigator.clipboard.writeText(link).catch(() => {}); toast('Link copied.'); } };
   try {
-    const canFiles = navigator.canShare && navigator.canShare({ files: [new File([new Blob()], 'x.mp4', { type: 'video/mp4' })] });
-    if (!canFiles) {
-      if (navigator.share) await navigator.share({ title: 'Jamoja', text: (who ? who + ' on Jamoja. ' : '') + 'Watch the play:', url: link }).catch(() => {});
-      else { await navigator.clipboard.writeText(link).catch(() => {}); toast('Link copied.'); }
-      return;
-    }
-    toast('Making your clip with the Jamoja tag… the first time takes a moment.');
-    const raw = await storage.blob(h.path);
+    const type = kind === 'photo' ? 'image/jpeg' : 'video/mp4';
+    const canFiles = path && navigator.canShare && navigator.canShare({ files: [new File([new Blob()], kind === 'photo' ? 'x.jpg' : 'x.mp4', { type })] });
+    if (!canFiles) return await linkOnly();
+    const sh = document.createElement('div'); sh.className = 'shs';
+    sh.innerHTML = `<div class="shs-c"><b>Share</b><p class="mu shs-m"><span class="shs-sp"></span>Getting the ${kind === 'photo' ? 'photo' : 'clip'} ready…</p><button class="btn w" data-go disabled>Send ${kind === 'photo' ? 'photo' : 'video'}</button><button class="btn g w" data-link>Send link only</button><button class="btn g w" data-x>Cancel</button></div>`;
+    document.body.append(sh);
+    const done = () => sh.remove();
+    let file = null;
+    sh.addEventListener('click', async e => {
+      if (e.target === sh || e.target.closest('[data-x]')) return done();
+      if (e.target.closest('[data-link]')) { done(); return linkOnly(); }
+      if (e.target.closest('[data-go]') && file) { done(); await navigator.share({ files: [file], text: `${line}. ${link}` }).catch(() => {}); }
+    });
+    const raw = /^(https?:)?\/\//.test(path) || path.startsWith('/') ? await (await fetch(path)).blob() : await storage.blob(path);
+    if (!raw || raw.size < 1000) throw new Error('file not available');
     let out = raw;
-    try { out = await E.brand(raw, await watermark(who, h.play_type)); } catch (e) { console.warn('brand failed, sharing original', e); }
-    const file = new File([out], `jamoja-${(who || 'play').replace(/[^\w]+/g, '-')}.mp4`, { type: 'video/mp4' });
-    await navigator.share({ files: [file], text: `${who ? who + ' ' : ''}on Jamoja. ${link}` }).catch(() => {});
-  } finally { sharing = false; }
+    if (kind !== 'photo') { try { out = await E.brand(raw, await watermark(who, play)); } catch (e) { console.warn('brand failed, sharing original', e); } }
+    file = new File([out], `jamoja-${(who || 'play').replace(/[^\w]+/g, '-')}.${kind === 'photo' ? 'jpg' : 'mp4'}`, { type });
+    if (sh.isConnected) { sh.querySelector('.shs-m').textContent = 'Ready. It goes into the message with a link back to Jamoja.'; const go = sh.querySelector('[data-go]'); go.disabled = false; }
+  } catch (err) { document.querySelectorAll('.shs').forEach(x => x.remove()); await linkOnly(); }
+  finally { sharing = false; }
+}
+async function shareClip(h, who, link) { return shareMedia({ path: h.path, who, play: h.play_type || '', link }); }
+function sharePost(x, link) {
+  const who = x.user ? x.user.name : (MYP && x.user_id === MYP.id ? MYP.name : '');
+  const cap = (x.body || '').replace(/\s+/g, ' ').trim(); const text = cap ? `${who ? who + ': ' : ''}${cap.length > 90 ? cap.slice(0, 88) + '…' : cap}` : (who ? `${who} on Jamoja` : 'Check this on Jamoja');
+  if (x.kind === 'video' || x.kind === 'photo') return shareMedia({ path: x.media, kind: x.kind, who, text, link });
+  if (navigator.share) return navigator.share({ title: 'Jamoja', text, url: link }).catch(() => {});
+  navigator.clipboard.writeText(link).then(() => toast('Link copied.'), () => toast(link));
 }
 
 const V = document.getElementById('view'), TR = document.getElementById('tr');
@@ -306,7 +326,7 @@ async function renderItems(box, items, opt = {}) {
       return;
     }
     if (sh) { const h = hs.find(x => x.id === sh.dataset.share); shareClip(h, whoName(h), shareBase() + '#/g/' + h.game_id).catch(err => toast(err.message)); return; }
-    if (psh) { const url = shareBase() + '#/p/' + psh.dataset.pshare; if (navigator.share) navigator.share({ title: 'Jamoja', text: 'Check this on Jamoja.', url }).catch(() => {}); else { navigator.clipboard.writeText(url).then(() => toast('Link copied.'), () => toast(url)); } return; }
+    if (psh) { const url = shareBase() + '#/p/' + psh.dataset.pshare; const x = items.map(i => i.x).find(y => y && y.id === psh.dataset.pshare); if (x) sharePost(x, url); else if (navigator.share) navigator.share({ title: 'Jamoja', text: 'Check this on Jamoja.', url }).catch(() => {}); return; }
     if (mo) {
       const art = mo.closest('article'); const open = art.nextElementSibling && art.nextElementSibling.classList.contains('rep');
       box.querySelectorAll('.rep').forEach(x => x.remove()); if (open) return;
@@ -587,7 +607,11 @@ function viewerSocial(ov, o, v) {
     if (e.target.closest('[data-vshare]')) {
       let url = shareBase() + '#/p/' + cid;
       if (ck === 'highlight') { const gid = await highlights.gameOf(cid).catch(() => null); url = shareBase() + (gid ? '#/g/' + gid : '#/'); }
-      if (navigator.share) navigator.share({ title: 'Jamoja', text: ck === 'highlight' ? 'Watch the play on Jamoja.' : 'Check this on Jamoja.', url }).catch(() => {});
+      if (v) v.pause();
+      if (o.post) return sharePost(o.post, url);
+      if (o.video) return shareMedia({ path: o.video, text: ck === 'highlight' ? 'Watch the play on Jamoja' : 'Check this on Jamoja', link: url });
+      if (o.img) return shareMedia({ path: o.img, kind: 'photo', text: 'Check this on Jamoja', link: url });
+      if (navigator.share) navigator.share({ title: 'Jamoja', text: 'Check this on Jamoja.', url }).catch(() => {});
       else { navigator.clipboard.writeText(url).then(() => toast('Link copied.')).catch(() => toast(url)); }
       return;
     }
@@ -1971,7 +1995,7 @@ async function profilePage(handle) {
   });
   grid.onclick = e => {
     const pv = e.target.closest('[data-pv2]');
-    if (pv) { const x = mine.find(y => y.id === pv.dataset.pv2); if (!x) return; const cap = `${x.body ? nl(x.body) + '<br>' : ''}<a href="#/p/${x.id}">🔥 ${x.fire || 0} · Comments and more →</a>`; if (x.kind === 'video') openViewer({ video: storage.url(x.media), poster: storage.url(x.poster), cap, ck: 'post', cid: x.id }); else openViewer({ img: storage.url(x.media), cap, ck: 'post', cid: x.id }); return; }
+    if (pv) { const x = mine.find(y => y.id === pv.dataset.pv2); if (!x) return; const cap = `${x.body ? nl(x.body) + '<br>' : ''}<a href="#/p/${x.id}">🔥 ${x.fire || 0} · Comments and more →</a>`; if (x.kind === 'video') openViewer({ video: storage.url(x.media), poster: storage.url(x.poster), cap, ck: 'post', cid: x.id, post: { ...x, user: x.user || MYP } }); else openViewer({ img: storage.url(x.media), cap, ck: 'post', cid: x.id, post: { ...x, user: x.user || MYP } }); return; }
     const b2 = e.target.closest('[data-play]'); if (!b2) return;
     const h = hs.find(x => x.id === b2.dataset.play); if (!h) return;
     openViewer({ video: storage.url(h.path), poster: storage.url(h.poster), hid: h.id, cap: `<b>${esc(h.play_type || h.label)}</b> <a href="#/g/${h.game_id}">${esc(h.game ? h.game.title : 'Open the game')} →</a>` });
