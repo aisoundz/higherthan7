@@ -126,7 +126,9 @@ async function cutOnce(src, start, end, onProgress, posterAt) {
     let ok = false;
     if (src.codec === 'h264') {
       const rc = await f.exec(['-ss', start.toFixed(2), '-i', src.inp, '-t', d.toFixed(2), '-c', 'copy', '-movflags', '+faststart', out]);
-      ok = rc === 0 && (await size(out)) > 20000;
+      const sz = await size(out);
+      // a straight copy keeps the phone's full quality; over 40 MB it would not upload (storage limit is 50 MB), so make a lighter version instead
+      ok = rc === 0 && sz > 20000 && sz < 40 * 1048576;
       if (!ok) await del(out);
     }
     if (!ok) {

@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261201a';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261201b';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -443,7 +443,12 @@ export const fires = {
 export const storage = {
   async upload(path, bytes, type) {
     const blob = new Blob([bytes], { type });
-    if (sb) { chk(await sb.storage.from('clips').upload(path, blob, { contentType: type, upsert: false })); return path; }
+    if (blob.size > 49 * 1048576) throw new Error('This video is too big to upload (over 50 MB). Trim it shorter, or record at 1080p instead of 4K in your camera settings.');
+    if (sb) {
+      const r = await sb.storage.from('clips').upload(path, blob, { contentType: type, upsert: false });
+      if (r.error && /maximum allowed size|too large|413/i.test(r.error.message || '')) throw new Error('This video is too big to upload (over 50 MB). Trim it shorter, or record at 1080p instead of 4K in your camera settings.');
+      chk(r); return path;
+    }
     if (PERSIST) await local.put('files', { id: path, blob, type });
     FILES[path] = URL.createObjectURL(blob); return path;
   },
