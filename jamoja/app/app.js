@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261130d';
-import * as R from './rec.js?v=20261130d';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261130d';
+import * as E from './engine.js?v=20261201a';
+import * as R from './rec.js?v=20261201a';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261201a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261130d';
+const APP_V = '20261201a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -352,6 +352,13 @@ async function renderItems(box, items, opt = {}) {
 }
 // A text box that grows down as you type (up to ~6 lines) and shrinks back after sending.
 function growBox(ta) { const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 150) + 'px'; }; ta.addEventListener('input', fit); ta.form && ta.form.addEventListener('submit', () => setTimeout(fit, 0)); fit(); }
+// iPhone moves the page when the keyboard opens, which strands bars pinned to the bottom in the middle of the screen.
+// Track the keyboard with visualViewport and keep those bars sitting right on top of it (and back at the bottom when it closes).
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const kb = () => { const off = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--kb', off + 'px'); };
+  vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); window.addEventListener('focusout', () => setTimeout(kb, 120)); kb();
+}
 // Hide the bottom menu while the keyboard is up, so it doesn't float over what you're typing.
 document.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=range]):not([type=file]),textarea')) document.body.classList.add('typing'); });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.matches('input,textarea')) document.body.classList.remove('typing'); }, 50));
@@ -545,6 +552,7 @@ async function dmPage(handle) {
     <div id="dmopt" class="card" hidden></div>
     <div id="msgs" class="msgs"><p class="mu">Loading…</p></div>
     <form class="dmf" id="dmf"><textarea class="t" id="dmi" rows="1" maxlength="2000" placeholder="Message…" autocomplete="off" aria-label="Message"></textarea><button class="btn s">Send</button></form>`;
+  V.querySelector('#dmi').addEventListener('focus', () => setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 350));
   const box = V.querySelector('#msgs'); let last = null, first = true; // null so an empty chat still draws
   const draw = async () => {
     const list = await dms.thread(ME.id, other.id).catch(() => null); if (!list) return;
