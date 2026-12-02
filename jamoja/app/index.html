@@ -122,7 +122,7 @@ nav.bn:not([hidden])~main,body:has(nav.bn:not([hidden])) main{padding-bottom:cal
 .avi{border-radius:50%;object-fit:cover;flex:none;background:#2a1408;color:var(--o);display:inline-grid;place-items:center;font-family:var(--hd)}
 .lv{display:inline-block;font:600 11px/1 var(--num);letter-spacing:.5px;padding:3px 6px 2px;border-radius:6px;background:#ff5a1f22;color:var(--o);border:1px solid #ff5a1f66;vertical-align:2px}
 .tabs{display:flex;gap:4px;margin:2px 0 8px;border-bottom:1px solid var(--ln)}.tabs button{flex:1;background:none;border:0;padding:10px 0;font-weight:700;color:var(--mu);border-bottom:3px solid transparent}.tabs button.on{color:var(--ink);border-color:var(--o)}
-.compose{display:flex;gap:12px;align-items:center;text-decoration:none}.compose .mu{flex:1}.compose .ic{font-size:22px}
+.compose{display:flex;gap:12px;align-items:center;text-decoration:none}.compose .mu{flex:1}.compose .cmp-ic{font-size:22px;display:grid}
 .pst{padding:12px 12px 6px}.ph{display:flex;gap:10px;align-items:center;justify-content:space-between}.pu{display:flex;gap:10px;align-items:center;text-decoration:none;flex:1}.pu b{font-weight:700}
 .pb{margin:10px 2px 8px;white-space:normal;overflow-wrap:anywhere}
 .pm{display:block;width:100%;border-radius:12px;background:#000;max-height:70vh;object-fit:cover;margin:8px 0}
@@ -353,7 +353,7 @@ select,input,textarea{font-size:16px!important}
 .fire.on span .ic{fill:var(--o);stroke:var(--o)}
 .acts .fire span .ic{width:22px;height:22px;filter:none}
 .vbtn span .ic{width:26px;height:26px}
-.compose .ic .ic,.compose .ic svg{width:24px;height:24px;color:var(--mu)}
+.compose .cmp-ic svg{width:24px;height:24px;color:var(--mu)}
 .card{padding:var(--s4);border-radius:var(--r-l);margin-bottom:var(--s3)}
 .btn{min-height:48px;border-radius:var(--r-m);font-size:16px}
 .btn.g{background:var(--p2);border:1px solid var(--ln);color:var(--ink)}
@@ -364,7 +364,7 @@ select,input,textarea{font-size:16px!important}
 h2{margin:var(--s5) 0 var(--s3)}
 .mu{color:var(--mu)}
 .runs-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 var(--s4);border:1px dashed var(--ln);border-radius:var(--r-m);text-decoration:none;font-size:14px}
-.runs-empty b{color:var(--o);white-space:nowrap}
+.runs-empty b{color:var(--o);white-space:nowrap;flex:none}
 .bt-head .eyebrow,.dr-new{display:inline-flex;align-items:center;gap:6px}
 .dr-vs{display:flex;align-items:center;gap:8px}
 .rv-top b{display:inline-flex;align-items:center;gap:8px}
@@ -395,20 +395,25 @@ h2{margin:var(--s5) 0 var(--s3)}
 .lv-go{position:absolute;inset:0;display:grid;place-items:center;font:150px/1 var(--hd);color:var(--o);background:#0a0a0b80}
 .lv-bar{display:flex;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0a0a0b}.lv-msg{flex:1;font-size:14px}
 .seg2{display:flex;background:var(--p2);border:1px solid var(--ln);border-radius:999px;padding:4px;margin:0 0 12px}.seg2 a{flex:1;text-align:center;padding:10px;border-radius:999px;text-decoration:none;font-weight:700;font-size:14px;color:var(--mu);display:flex;align-items:center;justify-content:center;gap:6px}.seg2 a.on{background:var(--ink);color:#0a0a0b}
+
+/* QA: tap targets */
+.pc-stats span .ic{width:14px;height:14px}
+.chip button{min-width:40px;min-height:40px;margin:-8px -10px -8px -4px;display:inline-grid;place-items:center}
+.lnkb.x{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261202k';
+<script>window.JM_V='20261202m';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261202k"></script>
-<script type="module" src="app.js?v=20261202k"></script>
+<script src="vendor/supabase.js?v=20261202m"></script>
+<script type="module" src="app.js?v=20261202m"></script>
 </body>
 </html>

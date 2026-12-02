@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261202k';
-import * as R from './rec.js?v=20261202k';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202k';
+import * as E from './engine.js?v=20261202m';
+import * as R from './rec.js?v=20261202m';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202m';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261202k';
+const APP_V = '20261202m';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -171,11 +171,14 @@ function topbar() {
 function needLogin(next) { go(LOCAL ? '#/setup?next=' + encodeURIComponent(next || '#/') : '#/login?next=' + encodeURIComponent(next || location.hash)); }
 
 let ROUTE_N = 0;
+// Camera screens register a shutdown here, so leaving the page any way (back swipe, a notification) always turns the camera off.
+const LIVE_OV = new Set();
 async function route() {
   window.JM_BOOTED = 1;
+  for (const f of [...LIVE_OV]) { try { f(); } catch (e) { /* already gone */ } } LIVE_OV.clear();
   if (busy) { toast('Still cutting highlights. Stay on this screen until it finishes.'); return; }
   window.scrollTo(0, 0);
-  document.querySelectorAll('.rv:not(.cam),.viewer,.sted,.stv,.shs,.crop').forEach(x => x.remove()); document.documentElement.style.overflow = ''; document.body.classList.remove('typing');
+  document.querySelectorAll('.rv:not(.rec-ov),.viewer,.sted,.stv,.shs,.crop').forEach(x => x.remove()); document.documentElement.style.overflow = ''; document.body.classList.remove('typing');
   const tok = ++ROUTE_N;
   const [path] = location.hash.slice(1).split('?');
   const parts = (path || '/').split('/').filter(Boolean);
@@ -227,7 +230,7 @@ async function home() {
     ? `${inAppCard()}<section class="hero"><h1>Where athletes get seen.</h1><p>The social network for athletes and everyone who trains. Hoopers, lifters, runners, CrossFit. Post your work, film your games, and Jamoja cuts the highlights for you.</p>
       <div class="row"><a class="btn" href="#/login?mode=up">Create free account</a><a class="btn g" href="#/login">Sign in</a></div></section>`
     : `${parts.length ? `<div class="card" id="savedrec" style="border-color:var(--o)"><b>Your recording is saved</b><br><span class="mu">${mmss(parts.reduce((x, p) => x + (p.dur || 0), 0))} of video on this phone${parts.reduce((x, p) => x + (p.marks || []).length, 0) ? `, ${parts.reduce((x, p) => x + (p.marks || []).length, 0)} plays marked` : ''}. Turn it into highlights, or delete it.</span><div class="row" style="margin-top:10px"><a class="btn s" href="#/new?auto=1">Make highlights</a><button class="btn s g" id="delrec">Delete</button></div></div>` : ''}
-      <a class="card compose" href="#/post">${avatar(MYP, 40)}<span class="mu">What's up, ${esc((MYP.name || '').split(' ')[0])}? Post a play, a workout, a run…</span><span class="ic">${ic('camera')}</span></a>`;
+      <a class="card compose" href="#/post">${avatar(MYP, 40)}<span class="mu">What's up, ${esc((MYP.name || '').split(' ')[0])}? Post a play, a workout, a run…</span><span class="cmp-ic">${ic('camera')}</span></a>`;
   V.innerHTML = `<div id="strail"></div><div id="potw"></div>${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
     <div class="row sports" id="sp">${['All', ...SPORTS].map(x => `<button class="chip ${(x === 'All' ? '' : x) === FEED_SPORT ? 'on' : ''}" data-sp="${x === 'All' ? '' : esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div id="feed"><p class="mu">Loading…</p></div>
@@ -270,7 +273,7 @@ async function drawFeed() {
   const clr = box.querySelector('#clr'); if (clr) clr.onclick = e => { e.preventDefault(); FEED_SPORT = ''; home(); };
   const inv = box.querySelector('#inv'); if (inv) inv.onclick = () => { const url = shareBase() + '#/u/' + encodeURIComponent(MYP.handle); const text = `I'm on Jamoja, the new app for athletes. Follow me and post your plays: `; if (navigator.share) navigator.share({ title: 'Join me on Jamoja', text, url }).catch(() => {}); else navigator.clipboard.writeText(text + url).then(() => toast('Invite copied. Paste it in the group chat.'), () => toast(url)); };
   const list = document.createElement('div'); box.append(list);
-  await renderItems(list, items, { empty: empty || invite ? '' : `<div class="card"><b>${FEED_SPORT ? 'No ' + esc(FEED_SPORT) + ' posts yet.' : 'Nothing here yet.'}</b><p class="mu" style="margin:4px 0 10px">Post something or film your next run.</p>${ME ? `<a class="btn s" href="#/post">Post</a>` : `<a class="btn s" href="#/login?mode=up">Create free account</a>`}</div>`, fol });
+  await renderItems(list, items, { empty: empty || invite || pinned ? '' : `<div class="card"><b>${FEED_SPORT ? 'No ' + esc(FEED_SPORT) + ' posts yet.' : 'Nothing here yet.'}</b><p class="mu" style="margin:4px 0 10px">Post something or film your next run.</p>${ME ? `<a class="btn s" href="#/post">Post</a>` : `<a class="btn s" href="#/login?mode=up">Create free account</a>`}</div>`, fol });
   if (pinned) box.insertAdjacentHTML('beforeend', pinned);
   box.querySelectorAll('.pin ~ video').forEach(v => playWhenSeen(v));
   bindFollow(box, fol);
@@ -983,7 +986,7 @@ async function drillsPage() {
     <div class="seg2"><a class="${LIVE ? '' : 'on'}" href="#/drills?vs=${encodeURIComponent(vs.handle)}">48 hours</a><a class="${LIVE ? 'on' : ''}" href="#/drills?vs=${encodeURIComponent(vs.handle)}&live=1"><span class="lvdot"></span> Live now</a></div>` : ''}${vs ? `<h1 style="margin-top:4px">${LIVE ? 'Pick a move' : 'Pick a drill'}</h1>` : `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>`}
     ${vs ? '' : battleList(bl)}
-    ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}${vs ? ` · ${LIVE ? 'split screen' : ic('cam') + ' camera scored'}` : ''}</span></span><span class="dr-pb">${vs ? `<span class="dr-act">${LIVE ? '<i class="lvdot"></i>Go live' : 'Challenge'} ›</span>` : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
+    ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}${vs ? ` · ${LIVE ? 'split screen' : ic('cam') + ' camera scored'}` : ''}</span></span><span class="dr-pb">${vs ? `<span class="dr-act">${LIVE ? '<i class="lvdot"></i>Go live' : 'Challenge'} ›</span>` : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span class="dr-act">Start ›</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
@@ -1055,7 +1058,8 @@ function camDrill(d, opt = {}) {
   let stream = null, rec = null, buf = [], st = 'setup', rim = null, prev = null, makes = 0, att = 0, marks = [], t0 = 0, T = null, S = null, lastMake = -1e9, note = '', moved = 0, ev0 = 0, lastEv = -1e9;
   const SHOTS_D = d.kind === 'shots', per = d.spots ? d.n / d.spots.length : 0, spot = () => d.spots ? d.spots[Math.min(d.spots.length - 1, Math.floor(att / per))] : '';
   const stopAll = () => { clearInterval(T); clearInterval(S); try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* stopped */ } if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); };
-  const close = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; if (opt.onClose) opt.onClose(); };
+  const kill = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
+  const close = () => { LIVE_OV.delete(kill); kill(); if (opt.onClose) opt.onClose(); };
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="cam-vw"><video playsinline muted autoplay></video><div class="cam-ring" hidden></div><div class="cam-hud" hidden><div class="dr-big cam-t"></div><div class="cam-sp"></div><div class="cam-n">0</div><div class="cam-l">makes</div></div><div class="cam-flash" hidden>BUCKET</div></div>
@@ -1148,7 +1152,8 @@ function camReps(d, opt = {}) {
   let stream = null, st = 'setup', prev = null, reps = 0, t0 = 0, T = null, S = null, up = false, lowY = 0, highY = 99, lastRep = -1e9, cxs = 0, side = 0;
   const C = 2 * Math.PI * 88;
   const stopAll = () => { clearInterval(T); clearInterval(S); if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); };
-  const close = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; if (opt.onClose) opt.onClose(); };
+  const kill = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
+  const close = () => { LIVE_OV.delete(kill); kill(); if (opt.onClose) opt.onClose(); };
   el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="rp-stage"><video playsinline muted autoplay></video>
       <div class="rp-demo">${moveDemo(d)}<p class="dr-how">${esc(d.how)}</p><p class="mu" style="font-size:13px">Prop the phone at waist height, screen facing you. Stand 2 to 3 steps back so your whole body and the ball are in the picture.</p></div>
@@ -1250,6 +1255,7 @@ async function liveRoom(id) {
   const setScore = (who, n) => { const e = el.querySelector(`[data-s="${who}"]`); e.textContent = n; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); };
   const leave = (silent) => { clearInterval(S); clearInterval(T); try { pc && pc.close(); } catch (e) { /* closed */ } if (stream) stream.getTracks().forEach(t => t.stop()); if (ch) { ch.send({ t: 'bye' }).catch(() => {}); setTimeout(() => ch.close(), 300); } R.keepAwake(false); el.remove(); document.documentElement.style.overflow = '';
     if (!silent && amHost && !here && st === 'lobby') rooms.set(id, { status: 'cancelled' }).catch(() => {}); };
+  LIVE_OV.add(() => leave());
   const send = m => ch && ch.send(m).catch(() => {});
   const newPc = () => {
     pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] });
@@ -1385,7 +1391,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261202k');
+    const S = await import('./spot.js?v=20261202m');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1411,7 +1417,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261202k');
+  const S = await import('./spot.js?v=20261202m');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1932,12 +1938,12 @@ async function composer() {
   if (!ME) return needLogin('#/post');
   setTimeout(() => { const q = document.getElementById('qlive'); if (q) q.onclick = quickLive; }, 0);
   let att = null; // {kind, file?, yt?}
-  V.innerHTML = `<div class="row" style="gap:8px;margin-bottom:14px;flex-wrap:nowrap"><button class="btn gd-live" id="qlive" type="button" style="flex:1"><span class="lvdot"></span> Go live</button><a class="btn g" href="#/new" style="flex:1;min-height:58px;display:flex;align-items:center;justify-content:center">📍 Post a run</a></div>
+  V.innerHTML = `<div class="row" style="gap:8px;margin-bottom:14px;flex-wrap:nowrap"><button class="btn gd-live" id="qlive" type="button" style="flex:1"><span class="lvdot"></span> Go live</button><a class="btn g" href="#/new" style="flex:1;min-height:58px;display:flex;align-items:center;justify-content:center;gap:8px">${ic('pin')} Post a run</a></div>
     <h1>New post</h1>
     <div class="card"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${avatar(MYP, 40)}<textarea id="pt" class="t ta" maxlength="1000" rows="4" placeholder="What's up? A workout, a big win, a run you're putting together…"></textarea></div>
       <div id="att"></div>
       <div class="row" style="margin-top:10px"><label class="btn s g" for="ph">${ic('camera')} Photo</label><input id="ph" type="file" accept="image/*" hidden>
-        <label class="btn s g" for="vd">🎥 Video</label><input id="vd" type="file" accept="video/*" hidden>
+        <label class="btn s g" for="vd">${ic('cam')} Video</label><input id="vd" type="file" accept="video/*" hidden>
         <button class="btn s g" id="ytb" type="button">▶ YouTube link</button></div>
       <label class="f" for="ps">Sport</label><select class="t" id="ps">${SPORTS.map(x => `<option ${MYP.sport === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <div id="pe"></div><button class="btn w" id="go" style="margin-top:14px;min-height:52px">Post</button><div id="prog" hidden><div class="bar"><b id="pb"></b></div><p class="mu" id="pm"></p></div></div>
@@ -2273,7 +2279,7 @@ async function newGame() {
   V.innerHTML = `${inAppCard()}<h1>${existing ? 'Film or add clips' : 'New game'}</h1>
     ${existing ? `<p class="mu">Adding to <b>${esc(existing.title)}</b></p>` : `<div class="card"><label class="f" for="gt" style="margin-top:0">Game name</label><input class="t" id="gt" value="Saturday Run">
       <label class="f" for="gs">Sport</label><select class="t" id="gs">${SPORTS.map(s => `<option ${MYP.sport === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <label class="f" for="gp">Where</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input class="t" id="gp" value="${esc(qs().get('place') || '')}" placeholder="Court or field, city" style="flex:1"><button class="btn s g" id="gloc" type="button" aria-label="Use my location">📍 Here</button></div>
+      <label class="f" for="gp">Where</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input class="t" id="gp" value="${esc(qs().get('place') || '')}" placeholder="Court or field, city" style="flex:1"><button class="btn s g" id="gloc" type="button" aria-label="Use my location">${ic('pin')} Here</button></div>
       <label class="f" for="gw">When</label><input class="t" id="gw" type="datetime-local" value="${nextHour()}">
       <label class="f" for="gn">Notes (optional)</label><input class="t" id="gn" maxlength="300" placeholder="Full court. Bring a dark and a light shirt.">
       <button class="btn w" id="sv" style="margin-top:14px;min-height:52px">Post this run</button><p class="mu" style="margin:6px 0 0;font-size:13px">It shows on everyone's Home under Runs so your crew can meet you. When you get there, open it to go live or film.</p></div>`}
@@ -2374,7 +2380,7 @@ async function newGame() {
   SPOT_LL = null;
   const gloc = document.getElementById('gloc');
   if (gloc) {
-    const fill = async (quiet) => { gloc.disabled = true; gloc.textContent = '…'; const sp = await spotHere(); gloc.disabled = false; gloc.textContent = '📍 Here'; if (!sp) { if (!quiet) toast('Could not get your location. Type the court instead.'); return; } SPOT_LL = { lat: sp.lat, lng: sp.lng }; const gp = document.getElementById('gp'); if (gp && (!quiet || !gp.value.trim()) && sp.place) gp.value = sp.place; };
+    const fill = async (quiet) => { gloc.disabled = true; gloc.textContent = '…'; const sp = await spotHere(); gloc.disabled = false; gloc.innerHTML = ic('pin') + ' Here'; if (!sp) { if (!quiet) toast('Could not get your location. Type the court instead.'); return; } SPOT_LL = { lat: sp.lat, lng: sp.lng }; const gp = document.getElementById('gp'); if (gp && (!quiet || !gp.value.trim()) && sp.place) gp.value = sp.place; };
     gloc.onclick = () => fill(false);
     if (!qs().get('place') && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') fill(true); }).catch(() => {});
   }
