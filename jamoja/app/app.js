@@ -946,6 +946,13 @@ const DRILLS = [
   { id: 'mikan', name: 'Mikan Drill', kind: 'clock', secs: 60, tag: 'Finishing', how: 'Alternate right-hand and left-hand layups under the rim. Never let the ball touch the floor. Count every make in 60 seconds.' },
   { id: 'layup-lines', name: 'Full-Speed Layups', kind: 'clock', secs: 60, tag: 'Finishing', how: 'Start at half court. Attack, finish, rebound, go again. Alternate sides each rep.' },
   { id: 'beat-clock-jumpers', name: '2-Minute Jumpers', kind: 'clock', secs: 120, tag: 'Conditioning', how: 'Shoot, get your own rebound, sprint to a new spot outside the paint. How many can you make in 2 minutes?' },
+  // Handles: 30 seconds, the camera counts reps. count 'bounce' = every dribble, 'switch' = every time the ball changes sides.
+  { id: 'pound', name: 'Pound Dribble', kind: 'reps', secs: 30, count: 'bounce', move: 'bounce', tag: 'Handles', how: 'Hard dribbles at knee height, strong hand. Eyes up, not on the ball. Switch hands next set.' },
+  { id: 'crossover', name: 'Crossover', kind: 'reps', secs: 30, count: 'switch', move: 'cross', tag: 'Handles', how: 'Low, quick crossovers in front of you, hand to hand. Every cross counts.' },
+  { id: 'between-legs', name: 'Between the Legs', kind: 'reps', secs: 30, count: 'switch', move: 'legs', tag: 'Handles', how: 'Staggered stance, push the ball through your legs hand to hand. Switch your front foot when you need to.' },
+  { id: 'behind-back', name: 'Behind the Back', kind: 'reps', secs: 30, count: 'switch', move: 'behind', tag: 'Handles', how: 'Wrap the ball behind your back from one hand to the other. Keep it tight to your hips.' },
+  { id: 'misdirection', name: 'Misdirection Crossover', kind: 'reps', secs: 30, count: 'switch', move: 'mis', tag: 'Handles', how: 'Sell the hesitation with your head and shoulders, then cross hard the other way. Every cross counts.' },
+  { id: 'figure-8', name: 'Figure 8', kind: 'reps', secs: 30, count: 'switch', move: 'fig8', tag: 'Handles', how: 'Dribble a figure 8 through and around your legs without stopping. Every side change counts.' },
 ];
 const drillById = id => DRILLS.find(d => d.id === id);
 const pctOf = (m, a) => a ? Math.round(m / a * 100) : 0;
@@ -959,6 +966,7 @@ function drillStreak(rs) {
   return n;
 }
 const drillScore = (d, r) => d.kind === 'shots' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
+const drillLen = d => d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
 async function drillsPage() {
   if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/drills'));
   const rs = await drills.mine(ME.id).catch(() => []);
@@ -971,11 +979,13 @@ async function drillsPage() {
   V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.</span></span><a class="btn s g" href="#/drills">Cancel</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>
     ${vs ? '' : battleList(bl)}
-    ${tags.map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${vs ? '<span class="cam-tag">📹 Camera</span><span>scored on video</span>' : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
+    ${tags.filter(t => !vs || t !== 'Handles').map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${vs ? '<span class="cam-tag">📹 Camera</span><span>scored on video</span>' : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
     const cam = R.supported();
+    const tapD = d.kind === 'reps' ? { ...d, kind: 'clock' } : d;
+    if (!vs && d.kind === 'reps') return cam ? camReps(d, { pb: best[d.id], onClose: () => drillsPage(), tapBackup: () => drillRun(tapD, best[d.id]) }) : drillRun(tapD, best[d.id]);
     if (!vs) return cam ? camDrill(d, { onClose: () => drillsPage(), tapBackup: () => drillRun(d, best[d.id]) }) : drillRun(d, best[d.id]);
     const onSaved = async r => { const bt = await battles.create(d.id, vs.id, r.id, cam); track('battle_sent', { d: d.id, cam }); return `${ic('h2h')} Challenge sent to ${esc(vs.name)}. They have 48 hours to beat ${drillScore(d, r)}. <a href="#/b/${bt.id}">See the battle</a>`; };
     const o = { banner: `${ic('h2h')} vs ${esc(vs.name)}. Set the score to beat.`, onClose: () => go('#/drills'), onSaved };
@@ -1121,6 +1131,77 @@ function camDrill(d, opt = {}) {
     }
   });
 }
+// ---------- Handles drills: phone faces you, the camera counts reps from motion at knee height (where the ball lives).
+// 'bounce' counts every dribble (a spike of motion near the floor). 'switch' counts every time the ball changes sides.
+const MOVE_PATH = { bounce: 'M100 40 L100 112', cross: 'M58 112 L100 80 L142 112 L100 80 Z', legs: 'M62 112 Q100 128 138 112 Q100 128 62 112', behind: 'M62 96 Q100 60 138 96 Q100 60 62 96', mis: 'M58 112 L78 98 L58 112 L100 80 L142 112 L122 98 L142 112 L100 80 Z', fig8: 'M100 100 C70 70 50 120 100 100 C150 80 130 130 100 100' };
+function moveDemo(d) {
+  return `<svg class="mv" viewBox="0 0 200 140" aria-hidden="true"><circle cx="100" cy="22" r="10" class="mv-b"/><path d="M100 32v42M100 74l-26 50M100 74l26 50M100 44l-38 28M100 44l38 28" class="mv-b"/><path d="${MOVE_PATH[d.move] || MOVE_PATH.bounce}" class="mv-p"/><circle r="8" class="mv-ball" style="offset-path:path('${MOVE_PATH[d.move] || MOVE_PATH.bounce}')"/></svg>`;
+}
+function camReps(d, opt = {}) {
+  track('reps_open', { d: d.id });
+  const el = document.createElement('div'); el.className = 'rv dr cam reps'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  let stream = null, st = 'setup', prev = null, reps = 0, t0 = 0, T = null, S = null, up = false, lowY = 0, highY = 99, lastRep = -1e9, cxs = 0, side = 0;
+  const C = 2 * Math.PI * 88;
+  const stopAll = () => { clearInterval(T); clearInterval(S); if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); };
+  const close = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; if (opt.onClose) opt.onClose(); };
+  el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="rp-stage"><video playsinline muted autoplay></video>
+      <div class="rp-demo">${moveDemo(d)}<p class="dr-how">${esc(d.how)}</p><p class="mu" style="font-size:13px">Prop the phone at waist height, screen facing you. Stand 2 to 3 steps back so your whole body and the ball are in the picture.</p></div>
+      <div class="rp-ring" hidden><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" class="rr-bg"/><circle cx="100" cy="100" r="88" class="rr-fg" style="stroke-dasharray:${C};stroke-dashoffset:0"/></svg><div class="rr-in"><div class="rr-n">0</div><div class="rr-t">0:30</div></div></div>
+      <div class="rp-go" hidden></div></div>
+    <div class="cam-p"><div class="rv-nav"><button class="btn" data-go>Start · ${d.secs} sec</button></div>${opt.tapBackup ? '<button class="cam-alt" data-tap>No camera handy? Count with taps</button>' : ''}</div>`;
+  const v = el.querySelector('video');
+  (async () => { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); v.srcObject = stream; } catch (e) { el.querySelector('.rp-demo').insertAdjacentHTML('beforeend', '<p class="mu">Allow camera access to have Jamoja count your reps.</p>'); } })();
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const bump = () => { reps++; lastRep = performance.now(); const n = el.querySelector('.rr-n'); n.textContent = reps; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* none */ } };
+  const finish = async () => {
+    if (st !== 'run') return; st = 'done'; stopAll(); const secs = Math.round((Date.now() - t0) / 1000); let note = '';
+    try { const r = await drills.add({ drill_id: d.id, makes: reps, attempts: reps, secs }); track('reps_done', { d: d.id, reps }); if (opt.onSaved) note = await opt.onSaved(r); } catch (e) { note = 'Could not save: ' + esc(e.message); }
+    const pb = opt.pb; const isPb = !pb || reps > pb.makes;
+    el.querySelector('.rp-stage').innerHTML = `<div class="dr-body dr-live"><div class="dr-res">${isPb && reps ? '<span class="dr-new">NEW BEST</span>' : ''}<div class="dr-big">${reps}</div><div class="dr-score">${d.count === 'bounce' ? 'dribbles' : 'reps'} in ${secs} seconds</div>${pb && !isPb ? `<p class="mu">Best: ${pb.makes}. ${pb.makes - reps} more to beat it.</p>` : ''}${note ? `<div class="dr-note">${note}</div>` : ''}</div></div>`;
+    el.querySelector('.cam-p').innerHTML = '<div class="rv-nav"><button class="btn" data-x>Done</button></div>';
+  };
+  const start = () => {
+    st = 'run'; t0 = Date.now(); R.keepAwake(true); el.querySelector('.rp-ring').hidden = false;
+    el.querySelector('.cam-p').innerHTML = '<div class="rv-nav"><button class="btn g" data-end>End early</button></div>';
+    const fg = el.querySelector('.rr-fg'), tt = el.querySelector('.rr-t');
+    T = setInterval(() => { const el2 = (Date.now() - t0) / 1000, left = Math.max(0, d.secs - el2); fg.style.strokeDashoffset = C * (el2 / d.secs); tt.textContent = `0:${String(Math.ceil(left)).padStart(2, '0')}`; if (left <= 0) finish(); }, 100);
+    S = setInterval(() => {
+      if (st !== 'run' || !v.videoWidth) return;
+      cx.drawImage(v, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
+      for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+      // Find the ball: basketball orange AND moving (orange walls and shirts that stand still do not count), in the lower 60% of the picture.
+      let bx = 0, by = 0, bn = 0;
+      if (prev) for (let y = 36; y < 90; y++) for (let x = 0; x < 160; x++) { const j = y * 160 + x, k = j * 4, r = px[k], gg = px[k + 1], bb = px[k + 2];
+        if (r > 130 && r - gg > 35 && r - bb > 70 && gg > 35 && Math.abs(g[j] - prev[j]) > 14) { bx += x; by += y; bn++; } }
+      const now = performance.now();
+      if (bn >= 3) {
+        bx /= bn; by /= bn;
+        if (d.count === 'bounce') { // a dribble = the ball reaching its lowest point and coming back up
+          if (by > lowY) lowY = by;
+          if (!up && by < lowY - 4 && now - lastRep > 170) { up = true; bump(); highY = by; }
+          if (up) { if (by < highY) highY = by; if (by > highY + 4) { up = false; lowY = by; } }
+        } else { // a switch = the ball moving from one side of your body to the other
+          cxs = cxs ? cxs * 0.96 + bx * 0.04 : bx; const off = bx - cxs, s2 = off > 6 ? 1 : off < -6 ? -1 : 0;
+          if (s2 && s2 !== side) { if (side && now - lastRep > 180) bump(); side = s2; }
+        }
+      }
+      prev = g;
+    }, 80);
+  };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { if (st === 'run' && !confirmIn(b)) return; return close(); }
+    if (b.dataset.tap !== undefined) { stopAll(); el.remove(); document.documentElement.style.overflow = ''; return opt.tapBackup(); }
+    if (b.dataset.end !== undefined) return finish();
+    if (b.dataset.go !== undefined && st === 'setup') {
+      if (!stream) return toast('Camera is not on yet.');
+      st = 'count'; el.querySelector('.rp-demo').hidden = true; el.querySelector('.cam-p').innerHTML = '';
+      const go = el.querySelector('.rp-go'); go.hidden = false; let k = 3; go.textContent = k;
+      const iv = setInterval(() => { k--; if (k > 0) { go.textContent = k; return; } clearInterval(iv); go.textContent = 'GO'; setTimeout(() => { go.hidden = true; start(); }, 400); }, 800);
+    }
+  });
+}
 // Watch a camera drill's proof video, with every counted make marked.
 function watchProof(r, who) {
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
@@ -1150,7 +1231,7 @@ async function battlePage(id) {
   const st = bState(b), amOpp = b.opponent_id === ME.id, amCh = b.challenger_id === ME.id;
   const side = (p, r, won, k) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : '—'}</span>${r && r.video_path ? `<button class="chip bt-proof" data-proof="${k}">▶ Watch proof</button>` : ''}</div>`;
   const left = new Date(b.expires_at) - Date.now(), hrs = Math.max(0, Math.round(left / 3600e3));
-  V.innerHTML = `<div class="bt-head"><span class="eyebrow">${ic('h2h')} HEAD TO HEAD</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'} · most makes wins</p>${b.verified ? '<span class="cam-tag" style="margin-top:6px;display:inline-block">📹 Camera battle · makes counted on video</span>' : '<span class="mu" style="font-size:12px">Honor system</span>'}</div>
+  V.innerHTML = `<div class="bt-head"><span class="eyebrow">${ic('h2h')} HEAD TO HEAD</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${drillLen(d)} · most makes wins</p>${b.verified ? '<span class="cam-tag" style="margin-top:6px;display:inline-block">📹 Camera battle · makes counted on video</span>' : '<span class="mu" style="font-size:12px">Honor system</span>'}</div>
     <div class="bt-split">${side(b.challenger, b.ch, b.winner_id && b.winner_id === b.challenger_id, 'ch')}<div class="bt-vs">VS</div>${side(b.opponent, st === 'open' && amCh ? null : b.op, b.winner_id && b.winner_id === b.opponent_id, 'op')}</div>
     ${st === 'open' && amOpp ? `<p class="mu" style="text-align:center">${hrs} hour${hrs === 1 ? '' : 's'} left. Beat ${b.ch ? b.ch.makes : '?'} makes.</p><button class="btn w" id="btgo">${ic('h2h')} Shoot now</button><button class="btn g w" id="btno" style="margin-top:8px">Not this time</button>` : ''}
     ${st === 'open' && amCh ? `<p class="mu" style="text-align:center">Waiting on ${esc(b.opponent ? b.opponent.name : 'them')}. ${hrs} hour${hrs === 1 ? '' : 's'} left.</p>` : ''}
