@@ -1,6 +1,6 @@
 import * as E from './engine.js?v=20261202a';
 import * as R from './rec.js?v=20261202a';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202a';
+import { drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -197,6 +197,7 @@ async function route() {
     if (parts[0] === 'u' && parts[1] && (parts[2] === 'followers' || parts[2] === 'following')) return await followPage(decodeURIComponent(parts[1]), parts[2]);
     if (parts[0] === 'u' && parts[1]) return await profilePage(decodeURIComponent(parts[1]));
     if (parts[0] === 'court' && parts[1]) return await courtPage(decodeURIComponent(parts[1]));
+    if (parts[0] === 'drills') return await drillsPage();
     if (parts[0] === 'people') return await peoplePage();
     if (parts[0] === 'viewers') return await viewersPage();
     if (parts[0] === 'alerts') return await alertsPage();
@@ -223,7 +224,7 @@ async function home() {
       <div class="row"><a class="btn" href="#/login?mode=up">Create free account</a><a class="btn g" href="#/login">Sign in</a></div></section>`
     : `${parts.length ? `<div class="card" id="savedrec" style="border-color:var(--o)"><b>Your recording is saved</b><br><span class="mu">${mmss(parts.reduce((x, p) => x + (p.dur || 0), 0))} of video on this phone${parts.reduce((x, p) => x + (p.marks || []).length, 0) ? `, ${parts.reduce((x, p) => x + (p.marks || []).length, 0)} plays marked` : ''}. Turn it into highlights, or delete it.</span><div class="row" style="margin-top:10px"><a class="btn s" href="#/new?auto=1">Make highlights</a><button class="btn s g" id="delrec">Delete</button></div></div>` : ''}
       <a class="card compose" href="#/post">${avatar(MYP, 40)}<span class="mu">What's up, ${esc((MYP.name || '').split(' ')[0])}? Post a play, a workout, a run…</span><span class="ic">📷</span></a>`;
-  V.innerHTML = `<div id="strail"></div><div id="potw"></div>${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
+  V.innerHTML = `<div id="strail"></div><div id="potw"></div>${ME ? '<a class="drillbar" href="#/drills"><span>🏀</span><b>Drills</b><span class="mu">Get better between runs</span><span class="dr-go">›</span></a>' : ''}${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
     <div class="row sports" id="sp">${['All', ...SPORTS].map(x => `<button class="chip ${(x === 'All' ? '' : x) === FEED_SPORT ? 'on' : ''}" data-sp="${x === 'All' ? '' : esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div id="feed"><p class="mu">Loading…</p></div>
     ${ME && !LOCAL ? '<div id="mine"></div>' : ''}<p class="foot">Jamoja beta${LOCAL ? ' · saved on this phone' : mode === 'mock' ? ' · test mode' : ''}. 18 and older during testing.</p>`;
@@ -917,6 +918,95 @@ function wireShotChart(root, hs) {
     sel.onchange = () => { const f = hs.filter(h => !sel.value || h.player_id === sel.value); const z = shotZones(f), pct = a => a[1] ? `${a[0]}/${a[1]}` : '0';
       c.querySelector('[data-scc]').innerHTML = courtSvg(shotDots(f, true));
       c.querySelector('[data-scz]').innerHTML = `<div><b>${pct(z.rim)}</b><span>At the rim</span></div><div><b>${pct(z.mid)}</b><span>Mid-range</span></div><div><b>${pct(z.three)}</b><span>Three</span></div>`; }; });
+}
+// ---------- Drills: train between runs. v1 = you tap makes and misses; the phone keeps time and score.
+// kind 'shots': a set number of shots, tap Make or Miss. kind 'clock': beat the clock, tap Make each bucket.
+const DRILLS = [
+  { id: 'five-spot', name: '5-Spot Shooting', kind: 'shots', n: 50, spots: ['Left corner', 'Left wing', 'Top of the key', 'Right wing', 'Right corner'], tag: 'Shooting', how: '10 shots from each spot. Corner to corner. Catch, square up, shoot.' },
+  { id: 'free-throws', name: 'Free Throws', kind: 'shots', n: 25, tag: 'Shooting', how: '25 free throws. Same routine every shot. Step off the line between makes if you want game pressure.' },
+  { id: 'around-world', name: 'Around the World Threes', kind: 'shots', n: 25, spots: ['Left corner', 'Left wing', 'Top', 'Right wing', 'Right corner'], tag: 'Shooting', how: '5 threes from each spot behind the arc.' },
+  { id: 'elbows', name: 'Elbow Pull-Ups', kind: 'shots', n: 20, spots: ['Left elbow', 'Right elbow'], tag: 'Shooting', how: 'One dribble into a pull-up jumper. 10 from each elbow.' },
+  { id: 'mikan', name: 'Mikan Drill', kind: 'clock', secs: 60, tag: 'Finishing', how: 'Alternate right-hand and left-hand layups under the rim. Never let the ball touch the floor. Count every make in 60 seconds.' },
+  { id: 'layup-lines', name: 'Full-Speed Layups', kind: 'clock', secs: 60, tag: 'Finishing', how: 'Start at half court. Attack, finish, rebound, go again. Alternate sides each rep.' },
+  { id: 'beat-clock-jumpers', name: '2-Minute Jumpers', kind: 'clock', secs: 120, tag: 'Conditioning', how: 'Shoot, get your own rebound, sprint to a new spot outside the paint. How many can you make in 2 minutes?' },
+];
+const drillById = id => DRILLS.find(d => d.id === id);
+const pctOf = (m, a) => a ? Math.round(m / a * 100) : 0;
+// Best per drill: shots drills by makes (same attempts every time), clock drills by makes too.
+function drillBests(rs) { const b = {}; for (const r of rs) if (!b[r.drill_id] || r.makes > b[r.drill_id].makes) b[r.drill_id] = r; return b; }
+// Day streak: days in a row (ending today or yesterday) with at least one drill.
+function drillStreak(rs) {
+  const days = new Set(rs.map(r => new Date(r.created_at).toLocaleDateString('en-CA')));
+  let n = 0; const d = new Date(); if (!days.has(d.toLocaleDateString('en-CA'))) d.setDate(d.getDate() - 1);
+  while (days.has(d.toLocaleDateString('en-CA'))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+const drillScore = (d, r) => d.kind === 'shots' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
+async function drillsPage() {
+  if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/drills'));
+  const rs = await drills.mine(ME.id).catch(() => []);
+  const best = drillBests(rs), streak = drillStreak(rs);
+  const week = rs.filter(r => Date.now() - new Date(r.created_at) < 7 * 864e5);
+  const wm = week.reduce((a, r) => a + r.makes, 0);
+  const tags = [...new Set(DRILLS.map(d => d.tag))];
+  V.innerHTML = `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Get better between runs. Tap your makes, the phone keeps score.</p>
+    <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>
+    ${tags.map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
+    ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
+  V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => drillRun(drillById(b.dataset.dr), best[b.dataset.dr]));
+}
+function drillRun(d, pb) {
+  track('drill_open', { d: d.id });
+  const el = document.createElement('div'); el.className = 'rv dr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  let st = 'ready', makes = 0, att = 0, t0 = 0, left = d.secs || 0, T = null, log = [];
+  const close = () => { clearInterval(T); el.remove(); document.documentElement.style.overflow = ''; drillsPage(); };
+  const per = d.spots ? d.n / d.spots.length : 0;
+  const spot = () => d.spots ? d.spots[Math.min(d.spots.length - 1, Math.floor(att / per))] : '';
+  const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* no vibrate */ } };
+  const draw = () => {
+    if (st === 'ready') {
+      el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+        <div class="dr-body"><p class="dr-how">${esc(d.how)}</p>${pb ? `<p class="mu">Your best: <b style="color:#fff">${drillScore(d, pb)}</b></p>` : ''}
+        <p class="mu" style="font-size:13px">Set your phone down where you can reach it, or have a friend tap for you.</p></div>
+        <div class="rv-nav"><button class="btn" data-go>Start</button></div>`;
+    } else if (st === 'run') {
+      const big = d.kind === 'clock' ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${att}/${d.n}`;
+      el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Stop">✕</button></div>
+        <div class="dr-body dr-live"><div class="dr-big">${big}</div>${d.spots ? `<div class="dr-spot">${esc(spot())}</div>` : ''}
+        <div class="dr-score"><b>${makes}</b> makes${att ? ` · ${pctOf(makes, att)}%` : ''}</div></div>
+        <div class="dr-pad">${d.kind === 'shots' ? '<button class="dr-miss" data-miss>Miss</button>' : ''}<button class="dr-make" data-make>Make</button></div>
+        <div class="rv-nav"><button class="btn g" data-undo ${log.length ? '' : 'disabled'}>Undo</button>${d.kind === 'clock' ? '<button class="btn g" data-end>End early</button>' : ''}</div>`;
+    } else {
+      const isPb = !pb || makes > pb.makes;
+      el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+        <div class="dr-body dr-live"><div class="dr-res">${isPb && makes ? '<span class="dr-new">NEW BEST</span>' : ''}<div class="dr-big">${d.kind === 'shots' ? `${makes}/${att}` : makes}</div>
+        <div class="dr-score">${d.kind === 'shots' ? `${pctOf(makes, att)}% shooting` : `makes in ${Math.round((Date.now() - t0) / 1000)} seconds`}</div>
+        ${pb && !isPb ? `<p class="mu">Best: ${drillScore(d, pb)}. ${pb.makes - makes} more to beat it.</p>` : ''}</div></div>
+        <div class="rv-nav"><button class="btn g" data-again>Go again</button><button class="btn" data-share>Share</button></div>`;
+    }
+  };
+  const finish = async () => {
+    clearInterval(T); st = 'done'; buzz([80, 60, 80]); draw();
+    try { await drills.add({ drill_id: d.id, makes, attempts: att, secs: Math.round((Date.now() - t0) / 1000) }); track('drill_done', { d: d.id, makes, att }); } catch (e) { toast('Could not save: ' + e.message); }
+  };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { if (st === 'run' && att && !confirmIn(b)) return; return close(); }
+    if (b.dataset.go !== undefined) { st = 'run'; t0 = Date.now(); if (d.kind === 'clock') T = setInterval(() => { left = Math.max(0, d.secs - Math.floor((Date.now() - t0) / 1000)); if (left <= 0) finish(); else { const c = el.querySelector('.dr-big'); if (c) c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left <= 3) buzz(40); } }, 250); return draw(); }
+    if (b.dataset.make !== undefined || b.dataset.miss !== undefined) { const m = b.dataset.make !== undefined; att++; if (m) makes++; log.push(m); buzz(m ? 25 : 10); if (d.kind === 'shots' && att >= d.n) return finish(); return draw(); }
+    if (b.dataset.undo !== undefined && log.length) { const m = log.pop(); att--; if (m) makes--; return draw(); }
+    if (b.dataset.end !== undefined) return finish();
+    if (b.dataset.again !== undefined) { pb = (!pb || makes > pb.makes) && makes ? { makes, attempts: att } : pb; st = 'ready'; makes = 0; att = 0; left = d.secs || 0; log = []; return draw(); }
+    if (b.dataset.share !== undefined) { const txt = `${d.name}: ${d.kind === 'shots' ? `${makes}/${att} (${pctOf(makes, att)}%)` : makes + ' makes in ' + d.secs / 60 + ' min'} on Jamoja. Beat that.`; try { if (navigator.share) await navigator.share({ text: txt, url: shareBase() + '#/drills' }); else { await navigator.clipboard.writeText(txt + ' ' + shareBase() + '#/drills'); toast('Copied.'); } } catch (err) { /* cancelled */ } }
+  });
+  draw();
+}
+function drillsCard(rs, me) {
+  if (!rs.length) return me ? `<a class="card dr-cta" href="#/drills"><b>🏀 Drills</b><span class="mu">Get better between runs. Your bests show here.</span></a>` : '';
+  const best = drillBests(rs), streak = drillStreak(rs);
+  const top = Object.values(best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).slice(0, 4);
+  return `<div class="card pk"><div class="row" style="justify-content:space-between"><span class="mu" style="letter-spacing:.12em;font-size:12px">DRILL BESTS</span><span class="mu" style="font-size:12px">${streak ? `🔥 ${streak}-day streak · ` : ''}${rs.length} drill${rs.length > 1 ? 's' : ''}</span></div>
+    <div class="dr-bests">${top.map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('')}</div>${me ? '<a class="btn s g" href="#/drills" style="margin-top:10px">Open drills</a>' : ''}</div>`;
 }
 // Pickup player card: per-game averages across every run this athlete claimed. A résumé built from film.
 function pickupCard(p, tags, hs) {
@@ -1980,7 +2070,8 @@ async function profilePage(handle) {
   const [tags, made, cnt, fol, mine] = await Promise.all([players.mine(p.id), games.mine(p.id), follows.counts(p.id).catch(() => ({ followers: 0, following: 0 })), ME ? follows.ids(ME.id).catch(() => []) : [], posts.byUser(p.id).catch(() => [])]);
   const tagged = await highlights.forPlayers(tags.map(t => t.id));
   const hs = tagged; // only plays tagged to this athlete. Plays they filmed live on the game page (the run's tape).
-  const card = pickupCard(p, tags, hs) + shotChart(hs, null, 'SHOT CHART · ALL GAMES');
+  const drs = await drills.mine(p.id).catch(() => []);
+  const card = pickupCard(p, tags, hs) + shotChart(hs, null, 'SHOT CHART · ALL GAMES') + drillsCard(drs, me);
   await storage.prep([...hs.flatMap(h => [h.path, h.poster]), p.avatar].filter(Boolean));
   const link = shareBase() + '#/u/' + encodeURIComponent(p.handle);
   const following = fol.includes(p.id);
