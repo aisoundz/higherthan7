@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261202h';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261202i';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -193,6 +193,31 @@ export const battles = {
   async flag(id) { if (sb) { chk(await sb.rpc('battle_flag', { p_battle: id })); return; } const b = M.battles.find(x => x.id === id); if (b && b.status === 'done') { b.status = 'disputed'; b.winner_id = null; } await save(); },
   async decline(id) { if (sb) { chk(await sb.rpc('battle_decline', { p_battle: id })); return; } const b = M.battles.find(x => x.id === id); if (b) b.status = 'declined'; await save(); },
 };
+
+// Live head to head rooms: host invites, both join a realtime channel (video handshake + live scores).
+const RSEL = 'id,host_id,guest_id,drill_id,status,battle_id,created_at, host:profiles!live_rooms_host_id_fkey(id,name,handle,avatar,level), guest:profiles!live_rooms_guest_id_fkey(id,name,handle,avatar,level)';
+export const rooms = {
+  async create(guest_id, drill_id, id) {
+    if (sb) return chk(await sb.from('live_rooms').insert({ guest_id, drill_id }).select().single());
+    const r = { id: id || uid(), host_id: M.session.id, guest_id, drill_id, status: 'invited', created_at: now() }; M.rooms = M.rooms || []; M.rooms.push(r); await save(); return r;
+  },
+  async get(id) {
+    if (sb) return chk(await sb.from('live_rooms').select(RSEL).eq('id', id).maybeSingle());
+    const r = (M.rooms || []).find(x => x.id === id); return r ? { ...r, host: M.profiles[r.host_id], guest: M.profiles[r.guest_id] } : null;
+  },
+  async set(id, patch) { if (sb) { chk(await sb.from('live_rooms').update(patch).eq('id', id)); return; } const r = (M.rooms || []).find(x => x.id === id); if (r) Object.assign(r, patch); await save(); },
+};
+// A realtime channel. Live: Supabase Realtime broadcast. Test mode: BroadcastChannel (works between tabs).
+export function channel(name, onMsg) {
+  if (sb) {
+    const ch = sb.channel(name, { config: { broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
+    const ready = new Promise(ok => ch.subscribe(st => { if (st === 'SUBSCRIBED') ok(); }));
+    return { ready, send: async p => { await ready; return ch.send({ type: 'broadcast', event: 'm', payload: p }); }, close: () => sb.removeChannel(ch) };
+  }
+  const bc = new BroadcastChannel(name); bc.onmessage = e => onMsg(e.data);
+  return { ready: Promise.resolve(), send: async p => bc.postMessage(p), close: () => bc.close() };
+}
 
 export const highlights = {
   async gameOf(id) { if (sb) { const { data } = await sb.from('highlights').select('game_id').eq('id', id).maybeSingle(); return data && data.game_id; } return (M.highlights[id] || {}).game_id; },
@@ -453,7 +478,7 @@ export const live = {
 export const notes = {
   async unread(me) { if (!me) return 0; if (sb) { const r = await sb.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', me).is('read_at', null); return r.count || 0; } return (M.notes || []).filter(n => n.user_id === me && !n.read_at).length; },
   async list(me, limit = 60) {
-    if (sb) return chk(await sb.from('notifications').select(`id,type,created_at,read_at,post_id,highlight_id,game_id,battle_id, actor:profiles!notifications_actor_id_fkey(${PROF}), game:games(title), highlight:highlights(play_type,label)`).eq('user_id', me).order('created_at', { ascending: false }).limit(limit));
+    if (sb) return chk(await sb.from('notifications').select(`id,type,created_at,read_at,post_id,highlight_id,game_id,battle_id,room_id, actor:profiles!notifications_actor_id_fkey(${PROF}), game:games(title), highlight:highlights(play_type,label)`).eq('user_id', me).order('created_at', { ascending: false }).limit(limit));
     return (M.notes || []).filter(n => n.user_id === me).map(n => ({ ...n, actor: M.profiles[n.actor_id] })).reverse();
   },
   async readAll(me) { if (sb) { await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me).is('read_at', null); return; } (M.notes || []).forEach(n => { if (n.user_id === me) n.read_at = now(); }); await save(); },

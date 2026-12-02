@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261202h';
-import * as R from './rec.js?v=20261202h';
-import { battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202h';
+import * as E from './engine.js?v=20261202i';
+import * as R from './rec.js?v=20261202i';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202i';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261202h';
+const APP_V = '20261202i';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -201,6 +201,7 @@ async function route() {
     if (parts[0] === 'court' && parts[1]) return await courtPage(decodeURIComponent(parts[1]));
     if (parts[0] === 'drills') return await drillsPage();
     if (parts[0] === 'b' && parts[1]) return await battlePage(parts[1]);
+    if (parts[0] === 'vs' && parts[1]) return await liveRoom(parts[1]);
     if (parts[0] === 'people') return await peoplePage();
     if (parts[0] === 'viewers') return await viewersPage();
     if (parts[0] === 'alerts') return await alertsPage();
@@ -489,8 +490,9 @@ const NOTE_TEXT = {
   live: n => `went live 🔴 at ${n.game ? n.game.title : 'a run'}. Tap to watch`,
   battle: () => 'challenged you head to head. Tap to shoot',
   battle_done: () => 'answered your head to head. See who won',
+  h2h_live: () => 'invited you to a live head to head. Tap to join',
 };
-const noteLink = n => n.battle_id ? `#/b/${n.battle_id}` : n.type === 'follow' || n.type === 'view' ? `#/u/${n.actor ? n.actor.handle : ''}` : n.post_id ? `#/p/${n.post_id}` : n.game_id ? `#/g/${n.game_id}` : '#/';
+const noteLink = n => n.room_id ? `#/vs/${n.room_id}` : n.battle_id ? `#/b/${n.battle_id}` : n.type === 'follow' || n.type === 'view' ? `#/u/${n.actor ? n.actor.handle : ''}` : n.post_id ? `#/p/${n.post_id}` : n.game_id ? `#/g/${n.game_id}` : '#/';
 async function alertsPage() {
   if (!ME) return needLogin('#/alerts');
   const list = await notes.list(ME.id).catch(err => { V.innerHTML = `<div class="err">${esc(err.message)}</div>`; return null; });
@@ -975,16 +977,18 @@ async function drillsPage() {
   const week = rs.filter(r => Date.now() - new Date(r.created_at) < 7 * 864e5);
   const wm = week.reduce((a, r) => a + r.makes, 0);
   const tags = [...new Set(DRILLS.map(d => d.tag))];
-  const vsH = qs().get('vs'); const vs = vsH ? await profiles.byHandle(vsH).catch(() => null) : null;
+  const vsH = qs().get('vs'); const vs = vsH ? await profiles.byHandle(vsH).catch(() => null) : null; const LIVE = !!vs && qs().get('live') === '1';
   const bl = await battles.mine(ME.id).catch(() => []);
-  V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.</span></span><a class="btn s g" href="#/drills">Cancel</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
+  V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">${LIVE ? 'Live, split screen, right now. Pick a move, they get an invite to join.' : 'Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.'}</span></span><a class="btn s g" href="#/drills">Cancel</a></div>
+    <div class="seg2"><a class="${LIVE ? '' : 'on'}" href="#/drills?vs=${encodeURIComponent(vs.handle)}">48 hours</a><a class="${LIVE ? 'on' : ''}" href="#/drills?vs=${encodeURIComponent(vs.handle)}&live=1"><span class="lvdot"></span> Live now</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>
     ${vs ? '' : battleList(bl)}
-    ${tags.filter(t => !vs || t !== 'Handles').map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${vs ? '<span class="cam-tag">📹 Camera</span><span>scored on video</span>' : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
+    ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${LIVE ? '<span class="cam-tag">LIVE</span><span>split screen</span>' : vs ? '<span class="cam-tag">📹 Camera</span><span>scored on video</span>' : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
     const cam = R.supported();
+    if (LIVE) { b.disabled = true; rooms.create(vs.id, d.id).then(rm => { track('live_h2h_invite', { d: d.id }); go('#/vs/' + rm.id); }).catch(e => { toast(e.message); b.disabled = false; }); return; }
     const tapD = d.kind === 'reps' ? { ...d, kind: 'clock' } : d;
     if (!vs && d.kind === 'reps') return cam ? camReps(d, { pb: best[d.id], onClose: () => drillsPage(), tapBackup: () => drillRun(tapD, best[d.id]) }) : drillRun(tapD, best[d.id]);
     if (!vs) return cam ? camDrill(d, { onClose: () => drillsPage(), tapBackup: () => drillRun(d, best[d.id]) }) : drillRun(d, best[d.id]);
@@ -1203,6 +1207,118 @@ function camReps(d, opt = {}) {
     }
   });
 }
+// ---------- Live head to head: split screen like an IG Live guest, a shared 3-2-1, both phones count their own reps, scores live on both screens.
+// Video goes phone to phone (WebRTC). The handshake and the scores go over a realtime channel. If video cannot connect, scores still work.
+function repCounter(kind) { // same ball tracking as Handles drills: moving basketball orange in the lower part of the picture
+  let up = false, lowY = 0, highY = 99, last = -1e9, cxs = 0, side = 0;
+  return (px, g, prev, now) => {
+    if (!prev) return false; let bx = 0, by = 0, bn = 0;
+    for (let y = 36; y < 90; y++) for (let x = 0; x < 160; x++) { const j = y * 160 + x, k = j * 4, r = px[k], gg = px[k + 1], bb = px[k + 2];
+      if (r > 130 && r - gg > 35 && r - bb > 70 && gg > 35 && Math.abs(g[j] - prev[j]) > 14) { bx += x; by += y; bn++; } }
+    if (bn < 3) return false; bx /= bn; by /= bn;
+    if (kind === 'bounce') {
+      if (by > lowY) lowY = by;
+      if (!up && by < lowY - 4 && now - last > 170) { up = true; highY = by; last = now; return true; }
+      if (up) { if (by < highY) highY = by; if (by > highY + 4) { up = false; lowY = by; } }
+      return false;
+    }
+    cxs = cxs ? cxs * 0.96 + bx * 0.04 : bx; const off = bx - cxs, s2 = off > 6 ? 1 : off < -6 ? -1 : 0;
+    if (s2 && s2 !== side) { const hit = side && now - last > 180; side = s2; if (hit) { last = now; return true; } }
+    return false;
+  };
+}
+async function liveRoom(id) {
+  if (!ME) return go('#/login?next=' + encodeURIComponent('#/vs/' + id));
+  const r = await rooms.get(id).catch(() => null);
+  if (!r || (r.host_id !== ME.id && r.guest_id !== ME.id)) { V.innerHTML = '<h1>Not found</h1><p class="mu">This live head to head is not yours or no longer exists.</p><a class="btn g" href="#/drills">Back to Train</a>'; return; }
+  const d = drillById(r.drill_id), amHost = r.host_id === ME.id, me = amHost ? r.host : r.guest, them = amHost ? r.guest : r.host;
+  const old = Date.now() - new Date(r.created_at) > 15 * 60e3;
+  if (r.status === 'done' && r.battle_id) return go('#/b/' + r.battle_id);
+  if (['declined', 'cancelled', 'done'].includes(r.status) || (old && r.status === 'invited')) {
+    V.innerHTML = `<h1>${ic('h2h')} Live head to head</h1><p class="mu">${r.status === 'declined' ? `${esc(them.name)} passed on this one.` : 'This invite is over.'}</p><a class="btn" href="#/drills?vs=${encodeURIComponent(them.handle)}&live=1">Start a new one</a>`; return;
+  }
+  if (!amHost && r.status === 'invited') rooms.set(id, { status: 'live' }).catch(() => {});
+  await storage.prep([me && me.avatar, them && them.avatar].filter(Boolean));
+  const el = document.createElement('div'); el.className = 'rv lv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  el.innerHTML = `<div class="lv-tile them"><video playsinline autoplay></video><div class="lv-ph">${avatar(them, 72)}<span class="mu lv-wait">Waiting for ${esc(them.name)} to join…</span></div><div class="lv-tag"><b>${esc(them.name)}</b><span class="lv-st"></span></div><div class="lv-score" data-s="them">0</div></div>
+    <div class="lv-mid"><span class="lv-vs">VS</span><b class="lv-name">${esc(d.name)}</b><span class="lv-clock">0:${String(d.secs).padStart(2, '0')}</span></div>
+    <div class="lv-tile me"><video playsinline autoplay muted></video><div class="lv-tag"><b>You</b><span class="lv-st"></span></div><div class="lv-score" data-s="me">0</div><div class="lv-go" hidden></div></div>
+    <div class="lv-bar"><button class="rv-x" data-x aria-label="Leave">✕</button><span class="lv-msg mu">Prop your phone facing you, 2 to 3 steps back.</span><button class="btn s" data-ready disabled>Ready</button></div>`;
+  const vThem = el.querySelector('.them video'), vMe = el.querySelector('.me video'), msg = el.querySelector('.lv-msg'), readyB = el.querySelector('[data-ready]');
+  let stream = null, pc = null, ch = null, st = 'lobby', iReady = false, theyReady = false, here = false, my = 0, their = 0, t0 = 0, S = null, T = null, iceQ = [], remoteSet = false, theirDone = null, videoOk = false;
+  const say = t => { msg.textContent = t; };
+  const setScore = (who, n) => { const e = el.querySelector(`[data-s="${who}"]`); e.textContent = n; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); };
+  const leave = (silent) => { clearInterval(S); clearInterval(T); try { pc && pc.close(); } catch (e) { /* closed */ } if (stream) stream.getTracks().forEach(t => t.stop()); if (ch) { ch.send({ t: 'bye' }).catch(() => {}); setTimeout(() => ch.close(), 300); } R.keepAwake(false); el.remove(); document.documentElement.style.overflow = '';
+    if (!silent && amHost && !here && st === 'lobby') rooms.set(id, { status: 'cancelled' }).catch(() => {}); };
+  const send = m => ch && ch.send(m).catch(() => {});
+  const newPc = () => {
+    pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] });
+    if (stream) stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => { vThem.srcObject = e.streams[0]; el.querySelector('.lv-ph').hidden = true; videoOk = true; };
+    pc.onicecandidate = e => { if (e.candidate) send({ t: 'ice', c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') noVideo(); };
+    remoteSet = false; iceQ = [];
+  };
+  const noVideo = () => { if (videoOk) return; el.querySelector('.lv-wait').textContent = `${them.name} is here. Video could not connect on this network, so it is scores only.`; };
+  const offer = async () => { newPc(); const o = await pc.createOffer(); await pc.setLocalDescription(o); send({ t: 'offer', sdp: pc.localDescription.toJSON() }); };
+  const flushIce = async () => { remoteSet = true; for (const c of iceQ) { try { await pc.addIceCandidate(c); } catch (e) { /* stale */ } } iceQ = []; };
+  const arrived = () => { if (here) return; here = true; el.querySelector('.lv-wait').textContent = `${them.name} is here. Connecting video…`; readyB.disabled = !stream; say('Tap Ready when you are set.'); setTimeout(() => { if (!videoOk) noVideo(); }, 15000); };
+  const onMsg = async m => {
+    try {
+      if (m.t === 'hi') { arrived(); if (amHost && st === 'lobby') await offer(); else if (!amHost && !m.reply) send({ t: 'hi', reply: 1 }); }
+      else if (m.t === 'offer' && !amHost) { arrived(); newPc(); await pc.setRemoteDescription(m.sdp); await flushIce(); const a = await pc.createAnswer(); await pc.setLocalDescription(a); send({ t: 'answer', sdp: pc.localDescription.toJSON() }); }
+      else if (m.t === 'answer' && amHost && pc) { await pc.setRemoteDescription(m.sdp); await flushIce(); }
+      else if (m.t === 'ice' && pc) { if (remoteSet) await pc.addIceCandidate(m.c); else iceQ.push(m.c); }
+      else if (m.t === 'ready') { theyReady = true; el.querySelector('.them .lv-st').textContent = 'Ready'; maybeStart(); }
+      else if (m.t === 'start' && st === 'lobby') countdown();
+      else if (m.t === 'score') { their = m.n; setScore('them', their); }
+      else if (m.t === 'done') { their = m.n; setScore('them', their); theirDone = m.n; if (st === 'over') showEnd(); }
+      else if (m.t === 'bid' && !amHost) answerBattle(m.id);
+      else if (m.t === 'rematch') { leave(true); go('#/vs/' + m.id); }
+      else if (m.t === 'bye' && st !== 'over') { say(`${them.name} left.`); el.querySelector('.lv-wait').textContent = `${them.name} left the room.`; el.querySelector('.lv-ph').hidden = false; }
+    } catch (e) { console.warn('live', e); }
+  };
+  const maybeStart = () => { if (amHost && iReady && theyReady && st === 'lobby') { send({ t: 'start' }); countdown(); } };
+  const countdown = () => {
+    st = 'count'; readyB.hidden = true; say('Here we go.'); const g2 = el.querySelector('.lv-go'); g2.hidden = false; let k = 3; g2.textContent = k;
+    const iv = setInterval(() => { k--; if (k > 0) { g2.textContent = k; return; } clearInterval(iv); g2.textContent = 'GO'; setTimeout(() => { g2.hidden = true; run(); }, 400); }, 800);
+  };
+  const run = () => {
+    st = 'run'; t0 = Date.now(); R.keepAwake(true); say(d.count === 'bounce' ? 'Every dribble counts.' : 'Every cross counts.');
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
+    const count = repCounter(d.count); let prev = null;
+    S = setInterval(() => { if (!vMe.videoWidth) return; cx.drawImage(vMe, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
+      for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+      if (count(px, g, prev, performance.now())) { my++; setScore('me', my); send({ t: 'score', n: my }); try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* none */ } }
+      prev = g; }, 80);
+    const clock = el.querySelector('.lv-clock');
+    T = setInterval(() => { const left = Math.max(0, d.secs - (Date.now() - t0) / 1000); clock.textContent = `0:${String(Math.ceil(left)).padStart(2, '0')}`; if (left <= 0) end(); }, 100);
+  };
+  let myRes = null;
+  const end = async () => {
+    if (st !== 'run') return; st = 'over'; clearInterval(S); clearInterval(T); R.keepAwake(false); send({ t: 'done', n: my });
+    showEnd();
+    if (amHost) { try { myRes = await drills.add({ drill_id: d.id, makes: my, attempts: my, secs: d.secs }); const bt = await battles.create(d.id, them.id, myRes.id); await rooms.set(id, { status: 'done', battle_id: bt.id }); send({ t: 'bid', id: bt.id }); track('live_h2h_done', { d: d.id, my, their }); } catch (e) { toast('Could not save: ' + e.message); } }
+  };
+  const answerBattle = async bid => { try { myRes = await drills.add({ drill_id: d.id, makes: my, attempts: my, secs: d.secs }); await battles.answer(bid, myRes.id); track('live_h2h_done', { d: d.id, my, their }); } catch (e) { toast('Could not save: ' + e.message); } };
+  const showEnd = () => {
+    const w = theirDone == null && their <= my ? null : my > their ? 'me' : their > my ? 'them' : 'tie';
+    const txt = theirDone == null ? 'Waiting for the final score…' : w === 'me' ? '🔥 You win.' : w === 'them' ? `${them.name} takes it. Run it back?` : 'Dead even. Tie.';
+    el.querySelector('.lv-bar').innerHTML = `<button class="rv-x" data-x aria-label="Leave">✕</button><span class="lv-msg"><b>${esc(txt)}</b> ${my}-${their}</span>${theirDone != null ? '<button class="btn s" data-rematch>Rematch</button>' : ''}`;
+    el.querySelectorAll('.lv-tile').forEach(t => t.classList.remove('won'));
+    if (theirDone != null && w !== 'tie') el.querySelector(w === 'me' ? '.me' : '.them').classList.add('won');
+  };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { if (st === 'run' && !confirmIn(b)) return; leave(); go('#/drills'); return; }
+    if (b.dataset.ready !== undefined && !iReady) { iReady = true; b.textContent = 'Ready ✓'; b.disabled = true; el.querySelector('.me .lv-st').textContent = 'Ready'; send({ t: 'ready' }); say(theyReady ? 'Starting…' : `Waiting for ${them.name}…`); maybeStart(); }
+    if (b.dataset.rematch !== undefined) { b.disabled = true; try { const nr = await rooms.create(them.id, d.id); send({ t: 'rematch', id: nr.id }); leave(true); go('#/vs/' + nr.id); } catch (err) { toast(err.message); b.disabled = false; } }
+  });
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: true }); vMe.srcObject = stream; }
+  catch (e) { say('Allow camera and microphone to go live.'); }
+  ch = channel('h2h:' + id, onMsg); await ch.ready; send({ t: 'hi' });
+  track('live_h2h_open', { host: amHost });
+}
 // Watch a camera drill's proof video, with every counted make marked.
 function watchProof(r, who) {
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
@@ -1269,7 +1385,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261202h');
+    const S = await import('./spot.js?v=20261202i');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1295,7 +1411,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261202h');
+  const S = await import('./spot.js?v=20261202i');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
