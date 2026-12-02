@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261201b';
-import * as R from './rec.js?v=20261201b';
-import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261201b';
+import * as E from './engine.js?v=20261202a';
+import * as R from './rec.js?v=20261202a';
+import { auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261201b';
+const APP_V = '20261202a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -873,6 +873,51 @@ function boxScore(ps, hs) {
     ${list.map(r => `<tr class="${r === top ? 'lead' : ''}"><td>${r === top ? '🔥 ' : ''}${name(r)}</td><td><b>${r.pts}</b></td><td>${r.fgm}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td></tr>`).join('')}
     </tbody></table><p class="mu" style="font-size:12px;margin:8px 0 0">Made from tagged plays. Tag a rebound, dime, steal or block in Review plays and it shows up here. Points count 2 per bucket, 3 per three.</p></div>`;
 }
+// Shot chart: a half court (50 x 47 ft, 10 units per ft, baseline on top). Spots are saved 0..1 so the drawing can change.
+const SHOTS = new Set([...SHOT2, 'Three', 'Miss']);
+const HOOP = [250, 52.5];
+function isThreeSpot(x, y) { const X = x * 500, Y = y * 470; return (Y < 140 && (X < 30 || X > 470)) || Math.hypot(X - HOOP[0], Y - HOOP[1]) > 237.5; }
+function courtSvg(inner, cls) {
+  const L = 'fill="none" stroke="#3a3a42" stroke-width="3"';
+  return `<svg class="${cls || 'ct'}" viewBox="0 0 500 470" role="img" aria-label="Half court"><rect x="0" y="0" width="500" height="470" rx="6" fill="#141417"/>
+    <rect x="1.5" y="1.5" width="497" height="467" ${L}/><rect x="170" y="0" width="160" height="190" ${L}/><circle cx="250" cy="190" r="60" ${L}/>
+    <path d="M30 0 V140 A237.5 237.5 0 0 0 470 140 V0" ${L}/><path d="M190 470 A60 60 0 0 1 310 470" ${L}/>
+    <line x1="220" y1="40" x2="280" y2="40" stroke="#777" stroke-width="4"/><circle cx="250" cy="52.5" r="7.5" fill="none" stroke="#ff5a1f" stroke-width="3"/>${inner || ''}</svg>`;
+}
+function shotDots(hs, big) {
+  const r = big ? 13 : 10;
+  return hs.filter(h => h.shot_x != null && SHOTS.has(h.play_type || 'Bucket')).map(h => {
+    const x = (h.shot_x * 500).toFixed(1), y = (h.shot_y * 470).toFixed(1);
+    return (h.play_type === 'Miss') ? `<g stroke="#9a9aa3" stroke-width="4" stroke-linecap="round"><line x1="${x - r * .7}" y1="${y - r * .7}" x2="${+x + r * .7}" y2="${+y + r * .7}"/><line x1="${+x + r * .7}" y1="${y - r * .7}" x2="${x - r * .7}" y2="${+y + r * .7}"/></g>`
+      : `<circle cx="${x}" cy="${y}" r="${r}" fill="${h.play_type === 'Three' ? '#ffd23f' : '#ff5a1f'}" stroke="#0a0a0b" stroke-width="2"/>`;
+  }).join('');
+}
+// Zones for the summary line: at the rim, mid-range, three.
+function shotZones(hs) {
+  const z = { rim: [0, 0], mid: [0, 0], three: [0, 0] };
+  for (const h of hs) { if (h.shot_x == null || !SHOTS.has(h.play_type || 'Bucket')) continue;
+    const d = Math.hypot(h.shot_x * 500 - HOOP[0], h.shot_y * 470 - HOOP[1]);
+    const k = isThreeSpot(h.shot_x, h.shot_y) ? 'three' : d < 80 ? 'rim' : 'mid';
+    z[k][1]++; if (h.play_type !== 'Miss') z[k][0]++; }
+  return z;
+}
+function shotChart(hs, ps, title) {
+  const marked = hs.filter(h => h.shot_x != null && SHOTS.has(h.play_type || 'Bucket'));
+  if (!marked.length) return '';
+  const who = [...new Set(marked.map(h => h.player_id).filter(Boolean))].map(id => (ps || []).find(p => p.id === id)).filter(Boolean);
+  const z = shotZones(marked), pct = a => a[1] ? `${a[0]}/${a[1]}` : '0';
+  return `<div class="card sc" data-sc><div class="row" style="justify-content:space-between"><span class="mu" style="letter-spacing:.12em;font-size:12px">${esc(title || 'SHOT CHART')}</span>
+    ${who.length > 1 ? `<select data-scp aria-label="Show one player"><option value="">Everyone</option>${who.map(p => `<option value="${p.id}">${esc(p.user ? p.user.name : p.label)}</option>`).join('')}</select>` : `<span class="mu" style="font-size:12px">${marked.length} shot${marked.length > 1 ? 's' : ''}</span>`}</div>
+    <div data-scc>${courtSvg(shotDots(marked, true))}</div>
+    <div class="sc-z" data-scz><div><b>${pct(z.rim)}</b><span>At the rim</span></div><div><b>${pct(z.mid)}</b><span>Mid-range</span></div><div><b>${pct(z.three)}</b><span>Three</span></div></div>
+    <p class="mu" style="font-size:12px;margin:6px 0 0"><i class="sc-k" style="background:#ff5a1f"></i>Make <i class="sc-k" style="background:#ffd23f"></i>Three <span style="color:#9a9aa3">✕</span> Miss · Spots are marked in Review plays.</p></div>`;
+}
+function wireShotChart(root, hs) {
+  root.querySelectorAll('[data-sc]').forEach(c => { const sel = c.querySelector('[data-scp]'); if (!sel) return;
+    sel.onchange = () => { const f = hs.filter(h => !sel.value || h.player_id === sel.value); const z = shotZones(f), pct = a => a[1] ? `${a[0]}/${a[1]}` : '0';
+      c.querySelector('[data-scc]').innerHTML = courtSvg(shotDots(f, true));
+      c.querySelector('[data-scz]').innerHTML = `<div><b>${pct(z.rim)}</b><span>At the rim</span></div><div><b>${pct(z.mid)}</b><span>Mid-range</span></div><div><b>${pct(z.three)}</b><span>Three</span></div>`; }; });
+}
 // Pickup player card: per-game averages across every run this athlete claimed. A résumé built from film.
 function pickupCard(p, tags, hs) {
   const games = new Map();
@@ -1235,6 +1280,7 @@ function reviewPlays(g, list, ps, own, gameId) {
       <div class="rv-p">
         ${own ? `<div class="rv-l">What was it?${cur ? '' : ' <span class="mu">(pick one)</span>'}</div>
         <div class="rv-c">${types.map(t => `<button class="chip ${cur === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}<select data-more aria-label="More play types"><option value="">More…</option>${more.map(t => `<option ${cur === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="Warmup">Warmup (hide it)</option></select></div>` : `<div class="rv-l">${cur ? esc(cur) : 'Play'}</div>`}
+        ${own && SHOTS.has(cur) ? `<div class="rv-l" style="margin-top:12px">Where from? <span class="mu">(tap the spot, optional)</span></div><div class="rv-ct" data-spot>${courtSvg(shotDots([h]), 'ct ct-s')}</div>` : ''}
         <div class="rv-l" style="margin-top:12px">Who?</div>
         <div class="rv-c">${mine ? `<span class="chip on">✓ You</span><button class="chip" data-notme>Not me</button>`
           : who && who.user_id ? `<span class="chip on">${esc(who.label || 'Tagged')}</span>`
@@ -1250,10 +1296,20 @@ function reviewPlays(g, list, ps, own, gameId) {
     if (b.dataset.fs !== undefined) { const v = el.querySelector('.rv-v'); v.muted = false; try { if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else if (v.requestFullscreen) await v.requestFullscreen(); } catch (err) { /* not allowed */ } v.play().catch(() => {}); return; }
     if (b.dataset.next !== undefined) { if (i === list.length - 1) { toast('All set.'); return close(); } return go2(1); }
     if (b.dataset.prev !== undefined) return go2(-1);
-    if (b.dataset.t) { track('play_type', { t: b.dataset.t, changed: (list[i].play_type || '') !== b.dataset.t }); await save1({ play_type: b.dataset.t }); draw(); setTimeout(() => { if (i < list.length - 1) go2(1); }, 250); return; }
+    if (b.dataset.t) { track('play_type', { t: b.dataset.t, changed: (list[i].play_type || '') !== b.dataset.t }); await save1({ play_type: b.dataset.t }); draw(); if (!SHOTS.has(b.dataset.t)) setTimeout(() => { if (i < list.length - 1) go2(1); }, 250); return; }
     if (b.dataset.me !== undefined) { try { const pid = await highlights.claimMine(h.id); track('play_claim'); h.player_id = pid; if (!ps.find(p => p.id === pid)) ps.push({ id: pid, user_id: ME.id, label: (MYP && MYP.name) || 'Me' }); changed = true; draw(); } catch (err) { toast(err.message); } return; }
     if (b.dataset.notme !== undefined) { try { await highlights.unclaimMine(h.id); h.player_id = null; changed = true; draw(); } catch (err) { toast(err.message); } return; }
     if (b.dataset.del !== undefined) { if (!confirmIn(b)) return; try { await highlights.remove(h.id); list.splice(i, 1); changed = true; if (!list.length) return close(); i = Math.min(i, list.length - 1); draw(); } catch (err) { toast(err.message); } }
+  });
+  el.addEventListener('click', async e => {
+    const ct = e.target.closest('[data-spot] svg'); if (!ct) return;
+    const r = ct.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    const patch = { shot_x: +x.toFixed(3), shot_y: +y.toFixed(3) }; const t = list[i].play_type || 'Bucket';
+    if (isThreeSpot(x, y) && (t === 'Bucket' || t === 'Jumper')) patch.play_type = 'Three';
+    if (!isThreeSpot(x, y) && t === 'Three') patch.play_type = 'Jumper';
+    track('shot_spot', { three: isThreeSpot(x, y) }); await save1(patch); draw();
+    if (patch.play_type) toast(patch.play_type === 'Three' ? 'Behind the arc, so it counts as a three.' : 'Inside the arc, so it counts as a 2.');
+    setTimeout(() => { if (i < list.length - 1) go2(1); }, 450);
   });
   el.addEventListener('click', e => {
     const v = e.target.closest('.rv-v'); if (!v) return;
@@ -1831,7 +1887,7 @@ async function gamePage(id) {
     : `<div class="card"><b>Share this game</b><div class="lnk"><input readonly value="${esc(link)}" aria-label="Game link" id="lk"><button class="btn s" id="cp">Copy</button></div>
       ${navigator.share ? `<button class="btn g w" id="sh" style="margin-top:8px">Send to the group chat</button>` : ''}</div>`;
   const [rbox, lbox] = await Promise.all([runBox(g, own), liveBox(g)]); const nbox = ''; // "Next up" line removed (not needed at pickup)
-  V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(g.played_on) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${rbox}${runReport(g, ps, hs)}${boxScore(ps, hs)}${nbox}${lbox}
+  V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(g.played_on) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${rbox}${runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${nbox}${lbox}
     ${own && qs().get('fresh') ? `<div class="card" style="border-color:var(--o)"><b>${LOCAL ? 'Next: tag your crew, then send the clips.' : 'Next: tag your crew, then send the link.'}</b><p class="mu" style="margin:4px 0 0">Add each player below, then pick who is in each highlight and what the play was. Tagged plays get shared way more.</p></div>` : ''}
     ${shareCard}
     <h2>Players</h2>
@@ -1894,7 +1950,7 @@ async function gamePage(id) {
   const autoLive = V.querySelector('[data-watch][data-live="1"]'); if (autoLive && !own) autoLive.click();
   clearInterval(window.LB_T);
   if (!autoLive) window.LB_T = setInterval(async () => { if (!location.hash.startsWith('#/g/' + id)) { clearInterval(window.LB_T); return; } const ss = await live.sessions(g.id).catch(() => []); if (ss.some(x => x.isLive)) { clearInterval(window.LB_T); gamePage(id); } }, 10000);
-  countViews(V);
+  wireShotChart(V, hs); countViews(V);
   V.onchange = async ev => {
     const s = ev.target.closest('[data-hp]'), t = ev.target.closest('[data-pt]');
     try {
@@ -1924,7 +1980,7 @@ async function profilePage(handle) {
   const [tags, made, cnt, fol, mine] = await Promise.all([players.mine(p.id), games.mine(p.id), follows.counts(p.id).catch(() => ({ followers: 0, following: 0 })), ME ? follows.ids(ME.id).catch(() => []) : [], posts.byUser(p.id).catch(() => [])]);
   const tagged = await highlights.forPlayers(tags.map(t => t.id));
   const hs = tagged; // only plays tagged to this athlete. Plays they filmed live on the game page (the run's tape).
-  const card = pickupCard(p, tags, hs);
+  const card = pickupCard(p, tags, hs) + shotChart(hs, null, 'SHOT CHART · ALL GAMES');
   await storage.prep([...hs.flatMap(h => [h.path, h.poster]), p.avatar].filter(Boolean));
   const link = shareBase() + '#/u/' + encodeURIComponent(p.handle);
   const following = fol.includes(p.id);
