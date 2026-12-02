@@ -342,7 +342,7 @@ select,input,textarea{font-size:16px!important}
 .top{background:#0a0a0bcc;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom-color:#ffffff12}
 .btn:disabled{background:#1d1d20;color:#71717a;opacity:1;border-color:#2a2a2e}
 .btn:active{transform:scale(.97)}
-.dr-pb span{color:var(--o);font-weight:700}.dr-pb b+span{color:#9a9aa3;font-weight:400}
+.dr-pb>span{color:var(--o);font-weight:700}.dr-pb b+span{color:#9a9aa3;font-weight:400}.dr-pb .dr-act{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:15px;font-weight:700;color:var(--o)}.dr-act .lvdot{position:static}.dr-card .mu .ic{width:14px;height:14px;vertical-align:-2px}.dr-card>span:first-child{min-width:0}.dr-pb{flex:none;margin-left:12px}
 .cam-tag{white-space:nowrap}
 .eyebrow{font:700 11px/1 Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a1a1aa}
 
@@ -401,14 +401,14 @@ h2{margin:var(--s5) 0 var(--s3)}
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261202i';
+<script>window.JM_V='20261202j';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261202i"></script>
-<script type="module" src="app.js?v=20261202i"></script>
+<script src="vendor/supabase.js?v=20261202j"></script>
+<script type="module" src="app.js?v=20261202j"></script>
 </body>
 </html>
