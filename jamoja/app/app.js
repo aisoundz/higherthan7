@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261202j';
-import * as R from './rec.js?v=20261202j';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202j';
+import * as E from './engine.js?v=20261202k';
+import * as R from './rec.js?v=20261202k';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202k';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261202j';
+const APP_V = '20261202k';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1239,7 +1239,7 @@ async function liveRoom(id) {
   }
   if (!amHost && r.status === 'invited') rooms.set(id, { status: 'live' }).catch(() => {});
   await storage.prep([me && me.avatar, them && them.avatar].filter(Boolean));
-  const el = document.createElement('div'); el.className = 'rv lv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const el = document.createElement('div'); el.className = 'rv lvr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   el.innerHTML = `<div class="lv-tile them"><video playsinline autoplay></video><div class="lv-ph">${avatar(them, 72)}<span class="mu lv-wait">Waiting for ${esc(them.name)} to join…</span></div><div class="lv-tag"><b>${esc(them.name)}</b><span class="lv-st"></span></div><div class="lv-score" data-s="them">0</div></div>
     <div class="lv-mid"><span class="lv-vs">VS</span><b class="lv-name">${esc(d.name)}</b><span class="lv-clock">0:${String(d.secs).padStart(2, '0')}</span></div>
     <div class="lv-tile me"><video playsinline autoplay muted></video><div class="lv-tag"><b>You</b><span class="lv-st"></span></div><div class="lv-score" data-s="me">0</div><div class="lv-go" hidden></div></div>
@@ -1385,7 +1385,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261202j');
+    const S = await import('./spot.js?v=20261202k');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1411,7 +1411,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261202j');
+  const S = await import('./spot.js?v=20261202k');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];

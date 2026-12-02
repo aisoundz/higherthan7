@@ -384,7 +384,7 @@ h2{margin:var(--s5) 0 var(--s3)}
 .rp-go{position:absolute;inset:0;display:grid;place-items:center;font:160px/1 var(--hd);color:var(--o);background:#0a0a0b99}
 
 /* Live head to head */
-.lv{background:#000;padding:0!important;display:flex;flex-direction:column}
+.lvr{background:#000;padding:0!important;display:flex;flex-direction:column}
 .lv-tile{position:relative;flex:1;min-height:0;overflow:hidden;background:#111;border:3px solid transparent}.lv-tile.won{border-color:var(--gold)}
 .lv-tile video{width:100%;height:100%;object-fit:cover;display:block}.lv-tile.me video{transform:scaleX(-1)}
 .lv-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px;background:#111}
@@ -401,14 +401,14 @@ h2{margin:var(--s5) 0 var(--s3)}
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261202j';
+<script>window.JM_V='20261202k';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261202j"></script>
-<script type="module" src="app.js?v=20261202j"></script>
+<script src="vendor/supabase.js?v=20261202k"></script>
+<script type="module" src="app.js?v=20261202k"></script>
 </body>
 </html>
