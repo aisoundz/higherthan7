@@ -161,16 +161,16 @@ export const players = {
 // Drills: one row per finished drill. Readable by everyone (bests on profiles, court boards later), written only by the athlete.
 export const drills = {
   async add(r) { if (sb) return chk(await sb.from('drill_results').insert(r).select().single()); const x = { id: uid(), created_at: now(), user_id: M.session.id, ...r }; M.drills = M.drills || []; M.drills.push(x); await save(); return x; },
-  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
+  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
 };
 
 // Battles: challenge someone to a drill. You shoot first, they have 48 hours to beat your makes.
-const BSEL = 'id,drill_id,status,created_at,expires_at,done_at,winner_id,challenger_id,opponent_id, ch:drill_results!battles_ch_result_fkey(makes,attempts,created_at), op:drill_results!battles_op_result_fkey(makes,attempts,created_at), challenger:profiles!battles_challenger_id_fkey(id,name,handle,avatar,level), opponent:profiles!battles_opponent_id_fkey(id,name,handle,avatar,level)';
+const BSEL = 'id,drill_id,status,created_at,expires_at,done_at,winner_id,challenger_id,opponent_id, verified, ch:drill_results!battles_ch_result_fkey(makes,attempts,created_at,verified,video_path,marks), op:drill_results!battles_op_result_fkey(makes,attempts,created_at,verified,video_path,marks), challenger:profiles!battles_challenger_id_fkey(id,name,handle,avatar,level), opponent:profiles!battles_opponent_id_fkey(id,name,handle,avatar,level)';
 export const battles = {
-  async create(drill_id, opponent_id, ch_result) {
-    if (sb) return chk(await sb.from('battles').insert({ drill_id, opponent_id, ch_result }).select().single());
-    const b = { id: uid(), drill_id, challenger_id: M.session.id, opponent_id, ch_result, op_result: null, status: 'open', winner_id: null, created_at: now(), expires_at: new Date(Date.now() + 48 * 3600e3).toISOString() };
+  async create(drill_id, opponent_id, ch_result, verified = false) {
+    if (sb) return chk(await sb.from('battles').insert({ drill_id, opponent_id, ch_result, verified }).select().single());
+    const b = { id: uid(), verified, drill_id, challenger_id: M.session.id, opponent_id, ch_result, op_result: null, status: 'open', winner_id: null, created_at: now(), expires_at: new Date(Date.now() + 48 * 3600e3).toISOString() };
     M.battles = M.battles || []; M.battles.push(b); await save(); return b;
   },
   async mine(me) {
@@ -189,6 +189,7 @@ export const battles = {
     const b = M.battles.find(x => x.id === id), c = M.drills.find(x => x.id === b.ch_result), r = M.drills.find(x => x.id === result);
     Object.assign(b, { op_result: result, status: 'done', done_at: now(), winner_id: r.makes > c.makes ? r.user_id : c.makes > r.makes ? c.user_id : null }); await save(); return b;
   },
+  async flag(id) { if (sb) { chk(await sb.rpc('battle_flag', { p_battle: id })); return; } const b = M.battles.find(x => x.id === id); if (b && b.status === 'done') { b.status = 'disputed'; b.winner_id = null; } await save(); },
   async decline(id) { if (sb) { chk(await sb.rpc('battle_decline', { p_battle: id })); return; } const b = M.battles.find(x => x.id === id); if (b) b.status = 'declined'; await save(); },
 };
 

@@ -954,16 +954,18 @@ async function drillsPage() {
   const tags = [...new Set(DRILLS.map(d => d.tag))];
   const vsH = qs().get('vs'); const vs = vsH ? await profiles.byHandle(vsH).catch(() => null) : null;
   const bl = await battles.mine(ME.id).catch(() => []);
-  V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">Pick a drill. You shoot first, they get 48 hours to beat it.</span></span><a class="btn s g" href="#/drills">Cancel</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Get better between runs. Tap your makes, the phone keeps score.</p>
+  V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.</span></span><a class="btn s g" href="#/drills">Cancel</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>
     ${vs ? '' : battleList(bl)}
-    ${tags.map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
+    ${tags.map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${vs ? '<span class="cam-tag">📹 Camera</span><span>scored on video</span>' : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
-    if (!vs) return drillRun(d, best[d.id]);
-    drillRun(d, best[d.id], { banner: `⚔️ vs ${esc(vs.name)}. Set the score to beat.`, onClose: () => go('#/drills'),
-      onSaved: async r => { const bt = await battles.create(d.id, vs.id, r.id); track('battle_sent', { d: d.id }); return `⚔️ Challenge sent to ${esc(vs.name)}. They have 48 hours to beat ${drillScore(d, r)}. <a href="#/b/${bt.id}">See the battle</a>`; } });
+    const cam = R.supported();
+    if (!vs) return cam ? camDrill(d, { onClose: () => drillsPage(), tapBackup: () => drillRun(d, best[d.id]) }) : drillRun(d, best[d.id]);
+    const onSaved = async r => { const bt = await battles.create(d.id, vs.id, r.id, cam); track('battle_sent', { d: d.id, cam }); return `⚔️ Challenge sent to ${esc(vs.name)}. They have 48 hours to beat ${drillScore(d, r)}. <a href="#/b/${bt.id}">See the battle</a>`; };
+    const o = { banner: `⚔️ vs ${esc(vs.name)}. Set the score to beat.`, onClose: () => go('#/drills'), onSaved };
+    if (cam) camDrill(d, o); else drillRun(d, best[d.id], o);
   });
 }
 function drillRun(d, pb, opt = {}) {
@@ -1016,6 +1018,105 @@ function drillRun(d, pb, opt = {}) {
   });
   draw();
 }
+// ---------- Camera drill: the phone films the whole drill and counts makes by watching the net. No Make button, so the count is not self-reported.
+// The full recording uploads with the score as proof. Timed drills only (makes in a fixed time).
+function camDrill(d, opt = {}) {
+  track('cam_drill_open', { d: d.id });
+  const el = document.createElement('div'); el.className = 'rv dr cam'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  let stream = null, rec = null, buf = [], st = 'setup', rim = null, prev = null, makes = 0, att = 0, marks = [], t0 = 0, T = null, S = null, lastMake = -1e9, note = '', moved = 0, ev0 = 0, lastEv = -1e9;
+  const SHOTS_D = d.kind === 'shots', per = d.spots ? d.n / d.spots.length : 0, spot = () => d.spots ? d.spots[Math.min(d.spots.length - 1, Math.floor(att / per))] : '';
+  const stopAll = () => { clearInterval(T); clearInterval(S); try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* stopped */ } if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); };
+  const close = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; if (opt.onClose) opt.onClose(); };
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+  el.innerHTML = `<div class="rv-top"><b>📹 ${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="cam-vw"><video playsinline muted autoplay></video><div class="cam-ring" hidden></div><div class="cam-hud" hidden><div class="dr-big cam-t"></div><div class="cam-sp"></div><div class="cam-n">0</div><div class="cam-l">makes</div></div><div class="cam-flash" hidden>BUCKET</div></div>
+    <div class="cam-p"><p class="cam-msg">${opt.banner ? opt.banner + '<br>' : ''}Prop your phone so it sees the whole hoop. Then <b>tap the rim</b> on the screen.</p>${opt.tapBackup ? '<button class="cam-alt" data-tap>No camera handy? Count with taps</button>' : ''}
+    <div class="rv-nav"><button class="btn" data-go disabled>Start${SHOTS_D ? ` · ${d.n} shots` : ' ' + mmss(d.secs)}</button></div></div>`;
+  const v = el.querySelector('video'), msg = el.querySelector('.cam-msg'), go = el.querySelector('[data-go]');
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
+  (async () => {
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: true }); v.srcObject = stream; }
+    catch (e) { msg.innerHTML = 'Jamoja needs the camera for camera battles. Allow camera access in your browser settings, then try again.'; }
+  })();
+  v.addEventListener('click', ev => {
+    if (st !== 'setup' || !v.videoWidth) return;
+    const r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
+    const nx = (ev.clientX - r.left - ox) / (vw * sc), ny = (ev.clientY - r.top - oy) / (vh * sc); if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    rim = { x: nx, y: ny }; const ring = el.querySelector('.cam-ring'); ring.style.left = (ev.clientX - r.left) + 'px'; ring.style.top = (ev.clientY - r.top) + 'px'; ring.hidden = false;
+    msg.innerHTML = 'Rim locked. Keep the phone still. The camera counts every make, so just hoop.'; go.disabled = false;
+  });
+  const box = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) });
+  const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * 160 + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
+  const finish = async () => {
+    if (st !== 'run') return; st = 'saving'; clearInterval(T); clearInterval(S);
+    el.querySelector('.cam-p').innerHTML = '<p class="cam-msg">Saving your proof video…</p>';
+    const type = rec.mimeType || 'video/webm';
+    const blob = await new Promise(ok => { rec.onstop = () => ok(new Blob(buf, { type })); rec.stop(); });
+    stream.getTracks().forEach(t => t.stop()); R.keepAwake(false);
+    const secs = Math.round((Date.now() - t0) / 1000);
+    try {
+      const key = `${ME.id}/drills/${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`;
+      await storage.upload(key, blob, type.split(';')[0]);
+      const r = await drills.add({ drill_id: d.id, makes, attempts: SHOTS_D ? att : makes, secs, verified: true, video_path: key, marks: marks.map(x => +x.toFixed(1)) });
+      track('cam_drill_done', { d: d.id, makes, moved });
+      note = opt.onSaved ? await opt.onSaved(r) : '';
+    } catch (e) { note = 'Could not save: ' + esc(e.message); }
+    st = 'done';
+    el.querySelector('.cam-vw').innerHTML = `<div class="dr-body dr-live"><div class="dr-res"><span class="dr-new">📹 CAMERA COUNTED</span><div class="dr-big">${SHOTS_D ? `${makes}/${att}` : makes}</div><div class="dr-score">${SHOTS_D ? `${pctOf(makes, att)}% shooting` : `makes in ${secs} seconds`}</div>${moved > 25 ? '<p class="mu">The camera moved during the drill. Your opponent can check the video.</p>' : ''}${note ? `<div class="dr-note">${note}</div>` : ''}</div></div>`;
+    el.querySelector('.cam-p').innerHTML = '<div class="rv-nav"><button class="btn" data-x>Done</button></div>';
+  };
+  el.addEventListener('click', e => {
+    if (e.target.closest('a')) { stopAll(); el.remove(); document.documentElement.style.overflow = ''; return; }
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { if (st === 'run' && !confirmIn(b)) return; if (st === 'saving') return; return close(); }
+    if (b.dataset.tap !== undefined) { stopAll(); el.remove(); document.documentElement.style.overflow = ''; return opt.tapBackup(); }
+    if (b.dataset.go !== undefined && st === 'setup' && rim && stream) {
+      const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'], type = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
+      try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 }); } catch (err) { rec = new MediaRecorder(stream); }
+      buf = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) buf.push(ev.data); }; rec.start(1000);
+      st = 'run'; t0 = Date.now(); R.keepAwake(true);
+      el.querySelector('.cam-hud').hidden = false; el.querySelector('.cam-ring').classList.add('live');
+      el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">${opt.target != null ? `Beat <b>${opt.target}</b>. ` : ''}Counting makes. Phone stays still.</p><div class="rv-nav"><button class="btn g" data-x>Stop</button></div>`;
+      const hud = () => { el.querySelector('.cam-n').textContent = makes; if (SHOTS_D) { el.querySelector('.cam-t').textContent = `${att}/${d.n}`; el.querySelector('.cam-sp').textContent = spot(); } };
+      const tick = () => { if (SHOTS_D) { hud(); return; } const left = d.secs - Math.floor((Date.now() - t0) / 1000); el.querySelector('.cam-t').textContent = mmss(left); if (left <= 3 && left > 0) { try { navigator.vibrate && navigator.vibrate(40); } catch (er) { /* none */ } } if (left <= 0) finish(); };
+      const flash = (txt, miss) => { const f = el.querySelector('.cam-flash'); f.textContent = txt; f.classList.toggle('miss', !!miss); f.hidden = false; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
+      const shot = made => { // one attempt decided
+        const tt = (Date.now() - t0) / 1000; if (made) { makes++; marks.push(tt); } att += SHOTS_D ? 1 : 0;
+        flash(made ? 'BUCKET' : 'MISS', !made); try { navigator.vibrate && navigator.vibrate(made ? 30 : 10); } catch (er) { /* none */ }
+        hud(); if (SHOTS_D && att >= d.n) setTimeout(finish, 600);
+      };
+      tick(); T = setInterval(tick, 250);
+      S = setInterval(() => {
+        if (st !== 'run' || !v.videoWidth) return;
+        cx.drawImage(v, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
+        for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+        if (prev) {
+          const X = rim.x * 160, Y = rim.y * 90, net = diff(g, prev, box(X - 6, Y - 1, 12, 11)), board = diff(g, prev, box(X - 12, Y - 14, 24, 11)), now2 = performance.now();
+          // Whole-frame change: if everything moves, the camera moved, so ignore that moment.
+          let gl = 0; for (let k = 0; k < 14400; k += 7) gl += Math.abs(g[k] - prev[k]); gl /= 2057; const still = gl < 6;
+          if (gl > 8) moved++;
+          // Ball arrives just above the rim, then the net moves = make. Ball arrives and the net stays still for 1.4 s = miss. (Tuned on real footage.)
+          const above = diff(g, prev, box(X - 8, Y - 7, 16, 7)), swish = still && net - 1.5 * board > 16, arrive = still && above > 8;
+          if (ev0 && swish) { ev0 = 0; lastEv = now2; lastMake = now2; shot(true); }
+          else if (ev0 && now2 - ev0 > 1400) { ev0 = 0; lastEv = now2; if (SHOTS_D) shot(false); }
+          else if (!ev0 && swish && now2 - lastMake > 1300 && now2 - lastEv > 900) { lastEv = now2; lastMake = now2; shot(true); }
+          else if (!ev0 && arrive && now2 - lastEv > 1500) ev0 = now2;
+        }
+        prev = g;
+      }, 80);
+    }
+  });
+}
+// Watch a camera drill's proof video, with every counted make marked.
+function watchProof(r, who) {
+  const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const m = Array.isArray(r.marks) ? r.marks : [];
+  el.innerHTML = `<div class="rv-top"><b>📹 ${esc(who)}: ${r.makes} makes</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="rv-vw"><video class="rv-v" src="${esc(storage.url(r.video_path))}" playsinline controls autoplay></video></div>
+    <div class="rv-p"><div class="rv-l">Counted makes <span class="mu">(tap to jump)</span></div><div class="rv-c">${m.map((t, i) => `<button class="chip" data-t="${t}">#${i + 1} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</button>`).join('') || '<span class="mu">None</span>'}</div></div>`;
+  const v = el.querySelector('video');
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x !== undefined) { el.remove(); document.documentElement.style.overflow = ''; return; } if (b.dataset.t) { v.currentTime = Math.max(0, +b.dataset.t - 2); v.play().catch(() => {}); } });
+}
 // ---------- Battles: drill vs drill, anywhere. You shoot first, they get 48 hours.
 const bState = b => b.status === 'open' && new Date(b.expires_at) < new Date() ? 'expired' : b.status;
 function battleList(bl) {
@@ -1023,7 +1124,7 @@ function battleList(bl) {
   const done = bl.filter(b => b.status === 'done'), w = done.filter(b => b.winner_id === ME.id).length, l = done.filter(b => b.winner_id && b.winner_id !== ME.id).length;
   const row = b => { const d = drillById(b.drill_id); const me1 = b.challenger_id === ME.id, them = me1 ? b.opponent : b.challenger, st = bState(b);
     const mine = me1 ? b.ch : b.op, theirs = me1 ? b.op : b.ch;
-    const tag = st === 'open' ? (me1 ? '<span class="bt-t">Waiting</span>' : '<span class="bt-t go">Your turn</span>') : st === 'done' ? (b.winner_id === ME.id ? '<span class="bt-t win">W</span>' : b.winner_id ? '<span class="bt-t">L</span>' : '<span class="bt-t">Tie</span>') : `<span class="bt-t">${st === 'expired' ? 'Expired' : 'Declined'}</span>`;
+    const tag = st === 'disputed' ? '<span class="bt-t">Disputed</span>' : st === 'open' ? (me1 ? '<span class="bt-t">Waiting</span>' : '<span class="bt-t go">Your turn</span>') : st === 'done' ? (b.winner_id === ME.id ? '<span class="bt-t win">W</span>' : b.winner_id ? '<span class="bt-t">L</span>' : '<span class="bt-t">Tie</span>') : `<span class="bt-t">${st === 'expired' ? 'Expired' : 'Declined'}</span>`;
     return `<a class="bt-row" href="#/b/${b.id}">${avatar(them, 36)}<span><b>vs ${esc(them ? them.name : 'Player')}</b><br><span class="mu">${esc(d ? d.name : b.drill_id)}${mine && theirs ? ` · ${mine.makes}-${theirs.makes}` : ''}</span></span>${tag}</a>`; };
   return `<h2>Battles <span class="mu" style="font:14px var(--bd)">${w}-${l}</span></h2><div class="list">${bl.slice(0, 6).map(row).join('')}</div>`;
 }
@@ -1033,18 +1134,22 @@ async function battlePage(id) {
   const d = drillById(b.drill_id); if (!d) { V.innerHTML = '<h1>Unknown drill</h1>'; return; }
   await storage.prep([b.challenger && b.challenger.avatar, b.opponent && b.opponent.avatar].filter(Boolean));
   const st = bState(b), amOpp = b.opponent_id === ME.id, amCh = b.challenger_id === ME.id;
-  const side = (p, r, won) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : '—'}</span></div>`;
+  const side = (p, r, won, k) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : '—'}</span>${r && r.video_path ? `<button class="chip bt-proof" data-proof="${k}">▶ Watch proof</button>` : ''}</div>`;
   const left = new Date(b.expires_at) - Date.now(), hrs = Math.max(0, Math.round(left / 3600e3));
-  V.innerHTML = `<div class="bt-head"><span class="mu" style="letter-spacing:.12em;font-size:12px">⚔️ BATTLE</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'} · most makes wins</p></div>
-    <div class="bt-split">${side(b.challenger, b.ch, b.winner_id && b.winner_id === b.challenger_id)}<div class="bt-vs">VS</div>${side(b.opponent, st === 'open' && amCh ? null : b.op, b.winner_id && b.winner_id === b.opponent_id)}</div>
+  V.innerHTML = `<div class="bt-head"><span class="mu" style="letter-spacing:.12em;font-size:12px">⚔️ BATTLE</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'} · most makes wins</p>${b.verified ? '<span class="cam-tag" style="margin-top:6px;display:inline-block">📹 Camera battle · makes counted on video</span>' : '<span class="mu" style="font-size:12px">Honor system</span>'}</div>
+    <div class="bt-split">${side(b.challenger, b.ch, b.winner_id && b.winner_id === b.challenger_id, 'ch')}<div class="bt-vs">VS</div>${side(b.opponent, st === 'open' && amCh ? null : b.op, b.winner_id && b.winner_id === b.opponent_id, 'op')}</div>
     ${st === 'open' && amOpp ? `<p class="mu" style="text-align:center">${hrs} hour${hrs === 1 ? '' : 's'} left. Beat ${b.ch ? b.ch.makes : '?'} makes.</p><button class="btn w" id="btgo">⚔️ Shoot now</button><button class="btn g w" id="btno" style="margin-top:8px">Not this time</button>` : ''}
     ${st === 'open' && amCh ? `<p class="mu" style="text-align:center">Waiting on ${esc(b.opponent ? b.opponent.name : 'them')}. ${hrs} hour${hrs === 1 ? '' : 's'} left.</p>` : ''}
     ${st === 'done' ? `<p style="text-align:center;font-size:18px">${b.winner_id ? (b.winner_id === ME.id ? '🔥 You won this one.' : (amCh || amOpp) ? 'Run it back?' : '') : 'Dead even. Tie game.'}</p>` : ''}
+    ${st === 'disputed' ? '<p class="mu" style="text-align:center">⚠️ Flagged. This one is disputed, so nobody gets the win. Watch the proof and run it back.</p>' : ''}
+    ${st === 'done' && (amCh || amOpp) && b.winner_id && b.winner_id !== ME.id ? '<p style="text-align:center;margin:4px 0 0"><button class="btn s g" id="btflag">⚠️ Something wrong? Flag it</button></p>' : ''}
     ${st === 'expired' ? '<p class="mu" style="text-align:center">Time ran out.</p>' : st === 'declined' ? '<p class="mu" style="text-align:center">They passed on this one.</p>' : ''}
     ${(amCh || amOpp) && st !== 'open' ? `<a class="btn w" href="#/drills?vs=${esc(encodeURIComponent((amCh ? b.opponent : b.challenger).handle))}">${st === 'done' ? '⚔️ Rematch' : '⚔️ New challenge'}</a>` : ''}
     <a class="btn g w" href="#/drills" style="margin-top:8px">All drills and battles</a>`;
+  V.querySelectorAll('[data-proof]').forEach(x => x.onclick = () => { const k = x.dataset.proof; watchProof(k === 'ch' ? b.ch : b.op, (k === 'ch' ? b.challenger : b.opponent || {}).name || 'Player'); });
+  const fl = document.getElementById('btflag'); if (fl) fl.onclick = async () => { if (!confirmIn(fl)) return; await battles.flag(id).catch(e => toast(e.message)); track('battle_flag'); battlePage(id); };
   const g2 = document.getElementById('btgo');
-  if (g2) g2.onclick = () => drillRun(d, null, { target: b.ch ? b.ch.makes : 0, banner: `⚔️ vs ${esc(b.challenger ? b.challenger.name : 'them')}: beat ${b.ch ? drillScore(d, b.ch) : ''}`, onClose: () => battlePage(id),
+  if (g2) g2.onclick = () => (b.verified ? camDrill : drillRun)(d, null, { target: b.ch ? b.ch.makes : 0, banner: `⚔️ vs ${esc(b.challenger ? b.challenger.name : 'them')}: beat ${b.ch ? drillScore(d, b.ch) : ''}`, onClose: () => battlePage(id),
     onSaved: async r => { const x = await battles.answer(id, r.id); track('battle_done', { d: d.id, won: x.winner_id === ME.id }); return x.winner_id === ME.id ? '🔥 You won the battle.' : x.winner_id ? `${esc(b.challenger ? b.challenger.name : 'They')} takes this one. Rematch?` : 'Tie game.'; } });
   const n2 = document.getElementById('btno'); if (n2) n2.onclick = async () => { if (!confirmIn(n2)) return; await battles.decline(id).catch(e => toast(e.message)); battlePage(id); };
 }
