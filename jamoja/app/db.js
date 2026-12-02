@@ -165,6 +165,33 @@ export const drills = {
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
 };
 
+// Battles: challenge someone to a drill. You shoot first, they have 48 hours to beat your makes.
+const BSEL = 'id,drill_id,status,created_at,expires_at,done_at,winner_id,challenger_id,opponent_id, ch:drill_results!battles_ch_result_fkey(makes,attempts,created_at), op:drill_results!battles_op_result_fkey(makes,attempts,created_at), challenger:profiles!battles_challenger_id_fkey(id,name,handle,avatar,level), opponent:profiles!battles_opponent_id_fkey(id,name,handle,avatar,level)';
+export const battles = {
+  async create(drill_id, opponent_id, ch_result) {
+    if (sb) return chk(await sb.from('battles').insert({ drill_id, opponent_id, ch_result }).select().single());
+    const b = { id: uid(), drill_id, challenger_id: M.session.id, opponent_id, ch_result, op_result: null, status: 'open', winner_id: null, created_at: now(), expires_at: new Date(Date.now() + 48 * 3600e3).toISOString() };
+    M.battles = M.battles || []; M.battles.push(b); await save(); return b;
+  },
+  async mine(me) {
+    if (sb) return chk(await sb.from('battles').select(BSEL).or(`challenger_id.eq.${me},opponent_id.eq.${me}`).order('created_at', { ascending: false }).limit(50));
+    const R = id => (M.drills || []).find(x => x.id === id) || null;
+    return (M.battles || []).filter(b => b.challenger_id === me || b.opponent_id === me).sort((a, b) => a.created_at < b.created_at ? 1 : -1)
+      .map(b => ({ ...b, ch: R(b.ch_result), op: R(b.op_result), challenger: M.profiles[b.challenger_id], opponent: M.profiles[b.opponent_id] }));
+  },
+  async get(id) {
+    if (sb) return chk(await sb.from('battles').select(BSEL).eq('id', id).maybeSingle());
+    const b = (M.battles || []).find(x => x.id === id); if (!b) return null; const R = i => (M.drills || []).find(x => x.id === i) || null;
+    return { ...b, ch: R(b.ch_result), op: R(b.op_result), challenger: M.profiles[b.challenger_id], opponent: M.profiles[b.opponent_id] };
+  },
+  async answer(id, result) {
+    if (sb) return chk(await sb.rpc('battle_answer', { p_battle: id, p_result: result }));
+    const b = M.battles.find(x => x.id === id), c = M.drills.find(x => x.id === b.ch_result), r = M.drills.find(x => x.id === result);
+    Object.assign(b, { op_result: result, status: 'done', done_at: now(), winner_id: r.makes > c.makes ? r.user_id : c.makes > r.makes ? c.user_id : null }); await save(); return b;
+  },
+  async decline(id) { if (sb) { chk(await sb.rpc('battle_decline', { p_battle: id })); return; } const b = M.battles.find(x => x.id === id); if (b) b.status = 'declined'; await save(); },
+};
+
 export const highlights = {
   async gameOf(id) { if (sb) { const { data } = await sb.from('highlights').select('game_id').eq('id', id).maybeSingle(); return data && data.game_id; } return (M.highlights[id] || {}).game_id; },
   async list(gameId) {
@@ -424,7 +451,7 @@ export const live = {
 export const notes = {
   async unread(me) { if (!me) return 0; if (sb) { const r = await sb.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', me).is('read_at', null); return r.count || 0; } return (M.notes || []).filter(n => n.user_id === me && !n.read_at).length; },
   async list(me, limit = 60) {
-    if (sb) return chk(await sb.from('notifications').select(`id,type,created_at,read_at,post_id,highlight_id,game_id, actor:profiles!notifications_actor_id_fkey(${PROF}), game:games(title), highlight:highlights(play_type,label)`).eq('user_id', me).order('created_at', { ascending: false }).limit(limit));
+    if (sb) return chk(await sb.from('notifications').select(`id,type,created_at,read_at,post_id,highlight_id,game_id,battle_id, actor:profiles!notifications_actor_id_fkey(${PROF}), game:games(title), highlight:highlights(play_type,label)`).eq('user_id', me).order('created_at', { ascending: false }).limit(limit));
     return (M.notes || []).filter(n => n.user_id === me).map(n => ({ ...n, actor: M.profiles[n.actor_id] })).reverse();
   },
   async readAll(me) { if (sb) { await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me).is('read_at', null); return; } (M.notes || []).forEach(n => { if (n.user_id === me) n.read_at = now(); }); await save(); },

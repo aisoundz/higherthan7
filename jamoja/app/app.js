@@ -1,6 +1,6 @@
 import * as E from './engine.js?v=20261202a';
 import * as R from './rec.js?v=20261202a';
-import { drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202a';
+import { battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -198,6 +198,7 @@ async function route() {
     if (parts[0] === 'u' && parts[1]) return await profilePage(decodeURIComponent(parts[1]));
     if (parts[0] === 'court' && parts[1]) return await courtPage(decodeURIComponent(parts[1]));
     if (parts[0] === 'drills') return await drillsPage();
+    if (parts[0] === 'b' && parts[1]) return await battlePage(parts[1]);
     if (parts[0] === 'people') return await peoplePage();
     if (parts[0] === 'viewers') return await viewersPage();
     if (parts[0] === 'alerts') return await alertsPage();
@@ -471,8 +472,10 @@ const NOTE_TEXT = {
   view: () => 'viewed your profile',
   rsvp: n => `is in for ${n.game ? n.game.title : 'your run'}`,
   live: n => `went live 🔴 at ${n.game ? n.game.title : 'a run'}. Tap to watch`,
+  battle: () => 'challenged you to a battle ⚔️ Tap to shoot',
+  battle_done: () => 'answered your battle ⚔️ See who won',
 };
-const noteLink = n => n.type === 'follow' || n.type === 'view' ? `#/u/${n.actor ? n.actor.handle : ''}` : n.post_id ? `#/p/${n.post_id}` : n.game_id ? `#/g/${n.game_id}` : '#/';
+const noteLink = n => n.battle_id ? `#/b/${n.battle_id}` : n.type === 'follow' || n.type === 'view' ? `#/u/${n.actor ? n.actor.handle : ''}` : n.post_id ? `#/p/${n.post_id}` : n.game_id ? `#/g/${n.game_id}` : '#/';
 async function alertsPage() {
   if (!ME) return needLogin('#/alerts');
   const list = await notes.list(ME.id).catch(err => { V.innerHTML = `<div class="err">${esc(err.message)}</div>`; return null; });
@@ -949,31 +952,40 @@ async function drillsPage() {
   const week = rs.filter(r => Date.now() - new Date(r.created_at) < 7 * 864e5);
   const wm = week.reduce((a, r) => a + r.makes, 0);
   const tags = [...new Set(DRILLS.map(d => d.tag))];
-  V.innerHTML = `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Get better between runs. Tap your makes, the phone keeps score.</p>
+  const vsH = qs().get('vs'); const vs = vsH ? await profiles.byHandle(vsH).catch(() => null) : null;
+  const bl = await battles.mine(ME.id).catch(() => []);
+  V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">Pick a drill. You shoot first, they get 48 hours to beat it.</span></span><a class="btn s g" href="#/drills">Cancel</a></div>` : ''}<h1>Drills</h1><p class="mu" style="margin-top:-6px">Get better between runs. Tap your makes, the phone keeps score.</p>
     <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>
+    ${vs ? '' : battleList(bl)}
     ${tags.map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}</span></span><span class="dr-pb">${best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span>Start</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
-  V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => drillRun(drillById(b.dataset.dr), best[b.dataset.dr]));
+  V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
+    const d = drillById(b.dataset.dr);
+    if (!vs) return drillRun(d, best[d.id]);
+    drillRun(d, best[d.id], { banner: `⚔️ vs ${esc(vs.name)}. Set the score to beat.`, onClose: () => go('#/drills'),
+      onSaved: async r => { const bt = await battles.create(d.id, vs.id, r.id); track('battle_sent', { d: d.id }); return `⚔️ Challenge sent to ${esc(vs.name)}. They have 48 hours to beat ${drillScore(d, r)}. <a href="#/b/${bt.id}">See the battle</a>`; } });
+  });
 }
-function drillRun(d, pb) {
+function drillRun(d, pb, opt = {}) {
   track('drill_open', { d: d.id });
   const el = document.createElement('div'); el.className = 'rv dr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   let st = 'ready', makes = 0, att = 0, t0 = 0, left = d.secs || 0, T = null, log = [];
-  const close = () => { clearInterval(T); el.remove(); document.documentElement.style.overflow = ''; drillsPage(); };
+  const close = () => { clearInterval(T); el.remove(); document.documentElement.style.overflow = ''; if (opt.onClose) opt.onClose(); else drillsPage(); };
+  let note = '';
   const per = d.spots ? d.n / d.spots.length : 0;
   const spot = () => d.spots ? d.spots[Math.min(d.spots.length - 1, Math.floor(att / per))] : '';
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* no vibrate */ } };
   const draw = () => {
     if (st === 'ready') {
       el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
-        <div class="dr-body"><p class="dr-how">${esc(d.how)}</p>${pb ? `<p class="mu">Your best: <b style="color:#fff">${drillScore(d, pb)}</b></p>` : ''}
+        <div class="dr-body">${opt.banner ? `<div class="dr-vs">${opt.banner}</div>` : ''}<p class="dr-how">${esc(d.how)}</p>${pb ? `<p class="mu">Your best: <b style="color:#fff">${drillScore(d, pb)}</b></p>` : ''}${opt.target != null ? '<p class="mu">One attempt counts. Make it a good one.</p>' : ''}
         <p class="mu" style="font-size:13px">Set your phone down where you can reach it, or have a friend tap for you.</p></div>
         <div class="rv-nav"><button class="btn" data-go>Start</button></div>`;
     } else if (st === 'run') {
       const big = d.kind === 'clock' ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${att}/${d.n}`;
       el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Stop">✕</button></div>
         <div class="dr-body dr-live"><div class="dr-big">${big}</div>${d.spots ? `<div class="dr-spot">${esc(spot())}</div>` : ''}
-        <div class="dr-score"><b>${makes}</b> makes${att ? ` · ${pctOf(makes, att)}%` : ''}</div></div>
+        <div class="dr-score"><b>${makes}</b> makes${att ? ` · ${pctOf(makes, att)}%` : ''}</div>${opt.target != null ? `<div class="dr-beat ${makes > opt.target ? 'ok' : ''}">${makes > opt.target ? 'Ahead' : `Beat ${opt.target}`}</div>` : ''}</div>
         <div class="dr-pad">${d.kind === 'shots' ? '<button class="dr-miss" data-miss>Miss</button>' : ''}<button class="dr-make" data-make>Make</button></div>
         <div class="rv-nav"><button class="btn g" data-undo ${log.length ? '' : 'disabled'}>Undo</button>${d.kind === 'clock' ? '<button class="btn g" data-end>End early</button>' : ''}</div>`;
     } else {
@@ -981,17 +993,20 @@ function drillRun(d, pb) {
       el.innerHTML = `<div class="rv-top"><b>${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
         <div class="dr-body dr-live"><div class="dr-res">${isPb && makes ? '<span class="dr-new">NEW BEST</span>' : ''}<div class="dr-big">${d.kind === 'shots' ? `${makes}/${att}` : makes}</div>
         <div class="dr-score">${d.kind === 'shots' ? `${pctOf(makes, att)}% shooting` : `makes in ${Math.round((Date.now() - t0) / 1000)} seconds`}</div>
-        ${pb && !isPb ? `<p class="mu">Best: ${drillScore(d, pb)}. ${pb.makes - makes} more to beat it.</p>` : ''}</div></div>
-        <div class="rv-nav"><button class="btn g" data-again>Go again</button><button class="btn" data-share>Share</button></div>`;
+        ${pb && !isPb && !opt.onSaved ? `<p class="mu">Best: ${drillScore(d, pb)}. ${pb.makes - makes} more to beat it.</p>` : ''}${note ? `<div class="dr-note">${note}</div>` : ''}</div></div>
+        <div class="rv-nav">${opt.onSaved ? '<button class="btn" data-x>Done</button>' : '<button class="btn g" data-again>Go again</button><button class="btn" data-share>Share</button>'}</div>`;
     }
   };
   const finish = async () => {
     clearInterval(T); st = 'done'; buzz([80, 60, 80]); draw();
-    try { await drills.add({ drill_id: d.id, makes, attempts: att, secs: Math.round((Date.now() - t0) / 1000) }); track('drill_done', { d: d.id, makes, att }); } catch (e) { toast('Could not save: ' + e.message); }
+    try { const r = await drills.add({ drill_id: d.id, makes, attempts: att, secs: Math.round((Date.now() - t0) / 1000) }); track('drill_done', { d: d.id, makes, att });
+      if (opt.onSaved) { note = 'Saving…'; draw(); try { note = await opt.onSaved(r); } catch (e) { note = esc(e.message); } draw(); }
+    } catch (e) { toast('Could not save: ' + e.message); }
   };
   el.addEventListener('click', async e => {
+    if (e.target.closest('a')) { clearInterval(T); el.remove(); document.documentElement.style.overflow = ''; return; } // a link in the result: let it navigate, drop the overlay
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.x !== undefined) { if (st === 'run' && att && !confirmIn(b)) return; return close(); }
+    if (b.dataset.x !== undefined) { if (st === 'run' && att && !confirmIn(b)) return; if (st === 'done' && note === 'Saving…') return; return close(); }
     if (b.dataset.go !== undefined) { st = 'run'; t0 = Date.now(); if (d.kind === 'clock') T = setInterval(() => { left = Math.max(0, d.secs - Math.floor((Date.now() - t0) / 1000)); if (left <= 0) finish(); else { const c = el.querySelector('.dr-big'); if (c) c.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (left <= 3) buzz(40); } }, 250); return draw(); }
     if (b.dataset.make !== undefined || b.dataset.miss !== undefined) { const m = b.dataset.make !== undefined; att++; if (m) makes++; log.push(m); buzz(m ? 25 : 10); if (d.kind === 'shots' && att >= d.n) return finish(); return draw(); }
     if (b.dataset.undo !== undefined && log.length) { const m = log.pop(); att--; if (m) makes--; return draw(); }
@@ -1000,6 +1015,38 @@ function drillRun(d, pb) {
     if (b.dataset.share !== undefined) { const txt = `${d.name}: ${d.kind === 'shots' ? `${makes}/${att} (${pctOf(makes, att)}%)` : makes + ' makes in ' + d.secs / 60 + ' min'} on Jamoja. Beat that.`; try { if (navigator.share) await navigator.share({ text: txt, url: shareBase() + '#/drills' }); else { await navigator.clipboard.writeText(txt + ' ' + shareBase() + '#/drills'); toast('Copied.'); } } catch (err) { /* cancelled */ } }
   });
   draw();
+}
+// ---------- Battles: drill vs drill, anywhere. You shoot first, they get 48 hours.
+const bState = b => b.status === 'open' && new Date(b.expires_at) < new Date() ? 'expired' : b.status;
+function battleList(bl) {
+  if (!bl.length) return `<div class="card dr-cta"><b>⚔️ Battles</b><span class="mu">Open a friend's profile and tap Challenge. Shoot a drill, they get 48 hours to beat it.</span></div>`;
+  const done = bl.filter(b => b.status === 'done'), w = done.filter(b => b.winner_id === ME.id).length, l = done.filter(b => b.winner_id && b.winner_id !== ME.id).length;
+  const row = b => { const d = drillById(b.drill_id); const me1 = b.challenger_id === ME.id, them = me1 ? b.opponent : b.challenger, st = bState(b);
+    const mine = me1 ? b.ch : b.op, theirs = me1 ? b.op : b.ch;
+    const tag = st === 'open' ? (me1 ? '<span class="bt-t">Waiting</span>' : '<span class="bt-t go">Your turn</span>') : st === 'done' ? (b.winner_id === ME.id ? '<span class="bt-t win">W</span>' : b.winner_id ? '<span class="bt-t">L</span>' : '<span class="bt-t">Tie</span>') : `<span class="bt-t">${st === 'expired' ? 'Expired' : 'Declined'}</span>`;
+    return `<a class="bt-row" href="#/b/${b.id}">${avatar(them, 36)}<span><b>vs ${esc(them ? them.name : 'Player')}</b><br><span class="mu">${esc(d ? d.name : b.drill_id)}${mine && theirs ? ` · ${mine.makes}-${theirs.makes}` : ''}</span></span>${tag}</a>`; };
+  return `<h2>Battles <span class="mu" style="font:14px var(--bd)">${w}-${l}</span></h2><div class="list">${bl.slice(0, 6).map(row).join('')}</div>`;
+}
+async function battlePage(id) {
+  if (!ME) return go('#/login?next=' + encodeURIComponent('#/b/' + id));
+  const b = await battles.get(id); if (!b) { V.innerHTML = '<h1>Battle not found</h1><a class="btn g" href="#/drills">Drills</a>'; return; }
+  const d = drillById(b.drill_id); if (!d) { V.innerHTML = '<h1>Unknown drill</h1>'; return; }
+  await storage.prep([b.challenger && b.challenger.avatar, b.opponent && b.opponent.avatar].filter(Boolean));
+  const st = bState(b), amOpp = b.opponent_id === ME.id, amCh = b.challenger_id === ME.id;
+  const side = (p, r, won) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : '—'}</span></div>`;
+  const left = new Date(b.expires_at) - Date.now(), hrs = Math.max(0, Math.round(left / 3600e3));
+  V.innerHTML = `<div class="bt-head"><span class="mu" style="letter-spacing:.12em;font-size:12px">⚔️ BATTLE</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${d.kind === 'shots' ? d.n + ' shots' : d.secs / 60 + ' min'} · most makes wins</p></div>
+    <div class="bt-split">${side(b.challenger, b.ch, b.winner_id && b.winner_id === b.challenger_id)}<div class="bt-vs">VS</div>${side(b.opponent, st === 'open' && amCh ? null : b.op, b.winner_id && b.winner_id === b.opponent_id)}</div>
+    ${st === 'open' && amOpp ? `<p class="mu" style="text-align:center">${hrs} hour${hrs === 1 ? '' : 's'} left. Beat ${b.ch ? b.ch.makes : '?'} makes.</p><button class="btn w" id="btgo">⚔️ Shoot now</button><button class="btn g w" id="btno" style="margin-top:8px">Not this time</button>` : ''}
+    ${st === 'open' && amCh ? `<p class="mu" style="text-align:center">Waiting on ${esc(b.opponent ? b.opponent.name : 'them')}. ${hrs} hour${hrs === 1 ? '' : 's'} left.</p>` : ''}
+    ${st === 'done' ? `<p style="text-align:center;font-size:18px">${b.winner_id ? (b.winner_id === ME.id ? '🔥 You won this one.' : (amCh || amOpp) ? 'Run it back?' : '') : 'Dead even. Tie game.'}</p>` : ''}
+    ${st === 'expired' ? '<p class="mu" style="text-align:center">Time ran out.</p>' : st === 'declined' ? '<p class="mu" style="text-align:center">They passed on this one.</p>' : ''}
+    ${(amCh || amOpp) && st !== 'open' ? `<a class="btn w" href="#/drills?vs=${esc(encodeURIComponent((amCh ? b.opponent : b.challenger).handle))}">${st === 'done' ? '⚔️ Rematch' : '⚔️ New challenge'}</a>` : ''}
+    <a class="btn g w" href="#/drills" style="margin-top:8px">All drills and battles</a>`;
+  const g2 = document.getElementById('btgo');
+  if (g2) g2.onclick = () => drillRun(d, null, { target: b.ch ? b.ch.makes : 0, banner: `⚔️ vs ${esc(b.challenger ? b.challenger.name : 'them')}: beat ${b.ch ? drillScore(d, b.ch) : ''}`, onClose: () => battlePage(id),
+    onSaved: async r => { const x = await battles.answer(id, r.id); track('battle_done', { d: d.id, won: x.winner_id === ME.id }); return x.winner_id === ME.id ? '🔥 You won the battle.' : x.winner_id ? `${esc(b.challenger ? b.challenger.name : 'They')} takes this one. Rematch?` : 'Tie game.'; } });
+  const n2 = document.getElementById('btno'); if (n2) n2.onclick = async () => { if (!confirmIn(n2)) return; await battles.decline(id).catch(e => toast(e.message)); battlePage(id); };
 }
 function drillsCard(rs, me) {
   if (!rs.length) return me ? `<a class="card dr-cta" href="#/drills"><b>🏀 Drills</b><span class="mu">Get better between runs. Your bests show here.</span></a>` : '';
@@ -2161,7 +2208,7 @@ async function profilePage(handle) {
       ${p.bio ? `<div class="pc-bio">${nl(p.bio)}</div>` : me ? `<a class="pc-bio mu" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">+ Add a bio so scouts and teammates know your game</a>` : ''}
       <div class="pc-stats"><div><b>${plays}</b><span>Plays</span></div><div><b>${totalViews}</b><span>Views</span></div><div><b>${fireTotal}</b><span>🔥</span></div><a href="#/u/${esc(p.handle)}/followers"><b>${cnt.followers}</b><span>Followers</span></a><a href="#/u/${esc(p.handle)}/following"><b>${cnt.following}</b><span>Following</span></a></div>
     </div>
-    <div class="ph-btns">${me ? `<a class="btn s" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">Edit card</a>` : LOCAL ? '' : `<button class="btn s ${following ? 'g' : ''}" data-follow="${p.id}">${following ? 'Following' : 'Follow'}</button><a class="btn s g" href="#/dm/${encodeURIComponent(p.handle)}">Message</a>`}${LOCAL ? '' : `<button class="btn s g" id="cp">Share</button>`}${me && !LOCAL ? `<a class="btn s g sq" href="#/people" aria-label="Find people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></svg></a>` : ''}</div>
+    <div class="ph-btns">${me ? `<a class="btn s" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">Edit card</a>` : LOCAL ? '' : `<button class="btn s ${following ? 'g' : ''}" data-follow="${p.id}">${following ? 'Following' : 'Follow'}</button><a class="btn s g" href="#/dm/${encodeURIComponent(p.handle)}">Message</a><a class="btn s g" href="#/drills?vs=${encodeURIComponent(p.handle)}">⚔️ Challenge</a>`}${LOCAL ? '' : `<button class="btn s g" id="cp">Share</button>`}${me && !LOCAL ? `<a class="btn s g sq" href="#/people" aria-label="Find people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></svg></a>` : ''}</div>
     ${me && !LOCAL ? `<a class="scout" href="#/viewers"><span class="sc-n">${pv.length}</span><span><b>Who's watching</b><br><span class="mu">profile view${pv.length === 1 ? '' : 's'} in the last 30 days · see who →</span></span></a>` : ''}
     ${nextRun ? `<a class="card pnext" href="#/g/${nextRun.id}"><span class="mu" style="font-size:12px;letter-spacing:.1em">${new Date(nextRun.starts_at) <= Date.now() ? 'PLAYING NOW' : 'NEXT RUN'}</span><b>${esc(nextRun.title)}</b><span class="mu">${esc(whenLabel(nextRun.starts_at))}${nextRun.place ? ' · ' + esc(nextRun.place) : ''}</span><span class="pn-go">${me ? 'Open · go live' : "I'm in →"}</span></a>` : ''}
     ${courts.length ? `<div class="pcourts">${courts.slice(0, 6).map(([c, n]) => `<a href="${courtUrl(c)}">📍 ${esc(c)} <span>${n}</span></a>`).join('')}</div>` : me ? `<a class="pcourts-empty mu" href="#/post">📍 Tap + then Go live at your court to add it to your card</a>` : ''}
