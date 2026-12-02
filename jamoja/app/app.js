@@ -1351,6 +1351,44 @@ function renderStats(s, days) {
   ch.addEventListener('pointerdown', show); ch.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) show(e); });
   ch.addEventListener('pointerleave', () => { tip.hidden = true; cur.style.display = 'none'; });
 }
+// ---------- Hype edit: the auto edit with energy. Stamps are drawn here (Jamoja fonts) and handed to the engine as PNGs.
+const STAMP = { Three: 'THREE', Dunk: 'SLAM', 'And-one': 'AND-ONE', Block: 'REJECTED', Steal: 'PICKED', Dime: 'DIME', 'Ankle breaker': 'COOKED', 'Game winner': 'GAME!', Putback: 'PUTBACK', Layup: 'BUCKET', Jumper: 'BUCKET', Bucket: 'BUCKET', Drive: 'BUCKET' };
+async function hypePngs(stamp, name) {
+  try { await document.fonts.load('64px "Bebas Neue"'); } catch (e) { /* fallback font */ }
+  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/png')); };
+  const pill = (x, t, font, bg, fg, padX, padY, H) => { x.font = font; const tw = x.measureText(t).width; const w = tw + padX * 2; x.fillStyle = bg; x.beginPath(); (x.roundRect ? x.roundRect(0, 0, w, H, 12) : x.rect(0, 0, w, H)); x.fill(); x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(t, padX, H / 2 + 2); };
+  const meas = (t, font) => { const x = document.createElement('canvas').getContext('2d'); x.font = font; return Math.ceil(x.measureText(t).width); };
+  const SF = '96px "Bebas Neue", Impact, sans-serif', sw = meas(stamp, SF) + 48;
+  const st = await mk(sw + 40, 96 + Math.ceil(sw * 0.1) + 40, (x) => { x.translate(20, 20 + Math.ceil(sw * 0.1)); x.rotate(-0.1); pill(x, stamp, SF, '#ff5a1f', '#0a0a0b', 24, 0, 96); });
+  const rp = await mk(meas('REPLAY', '36px "Bebas Neue", Impact, sans-serif') + 30, 46, (x) => pill(x, 'REPLAY', '36px "Bebas Neue", Impact, sans-serif', 'rgba(10,10,11,.85)', '#fff', 14, 0, 46));
+  const NF = '34px "Bebas Neue", Impact, sans-serif';
+  const nm = await mk(Math.min(640, meas(name.toUpperCase(), NF) + 30), 46, (x, w) => { x.font = '34px "Bebas Neue", Impact, sans-serif'; let t = name.toUpperCase(); while (x.measureText(t).width > w - 28 && t.length > 4) t = t.slice(0, -2) + '…'; pill(x, t, x.font, 'rgba(10,10,11,.85)', '#fff', 14, 0, 46); });
+  return { stamp: st, replay: rp, name: nm };
+}
+function vidInfo(blob) {
+  return new Promise((ok, no) => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; const u = URL.createObjectURL(blob);
+    v.onloadedmetadata = () => { ok({ w: v.videoWidth, h: v.videoHeight, dur: v.duration }); URL.revokeObjectURL(u); }; v.onerror = () => { URL.revokeObjectURL(u); no(new Error('Could not read this video.')); }; v.src = u; });
+}
+let BEAT = null;
+async function hypeBeat() { if (BEAT) return BEAT; try { const r = await fetch('beats/clutch.m4a'); if (r.ok) BEAT = new Uint8Array(await r.arrayBuffer()); } catch (e) { /* no music */ } return BEAT; }
+// Run a Hype edit on a finished clip. hit = seconds into the clip when the ball drops.
+async function makeHype(blob, { hit, stamp, name, onP }) {
+  const info = await vidInfo(blob);
+  if (!info.w || !info.h || !info.dur) throw new Error('Could not read this video.');
+  const p = await hypePngs(stamp || 'BUCKET', name || 'Jamoja');
+  const c = await E.hype(blob, { ...p, w: info.w, h: info.h, dur: info.dur, hit: hit ?? Math.max(0.8, info.dur - 1.5), fx: 0.5, fy: 0.35, beat: await hypeBeat(), look: 'gameday' }, onP);
+  c.poster = await frameAt(new Blob([c.video], { type: 'video/mp4' }), c.hit + 0.15);
+  return c;
+}
+// One frame of a video as JPEG bytes (thumbnail).
+function frameAt(blob, t) {
+  return new Promise((ok, no) => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; const u = URL.createObjectURL(blob);
+    const fail = () => { URL.revokeObjectURL(u); no(new Error('Could not make the thumbnail.')); };
+    v.onerror = fail; v.onloadedmetadata = () => { v.currentTime = Math.min(t, Math.max(0, v.duration - 0.1)); };
+    v.onseeked = () => { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+      c.toBlob(b => { URL.revokeObjectURL(u); if (!b) return fail(); b.arrayBuffer().then(x => ok(new Uint8Array(x))); }, 'image/jpeg', 0.82); };
+    v.src = u; });
+}
 // ---------- Review plays: one clip at a time, big buttons. A right guess costs one tap (Next).
 const QUICK = { Basketball: ['Bucket', 'Three', 'Layup', 'Rebound', 'Block', 'Steal', 'Dime', 'Miss'] };
 function reviewPlays(g, list, ps, own, gameId) {
@@ -1376,6 +1414,7 @@ function reviewPlays(g, list, ps, own, gameId) {
           : who && who.user_id ? `<span class="chip on">${esc(who.label || 'Tagged')}</span>`
           : `${h.suggest ? '<span class="chip sug">👀 Might be you</span>' : ''}<button class="chip me" data-me>🙋 That's me</button><span class="mu rv-nm">Not you? Just tap Next. It stays in the run's tape.</span>${own ? `<select data-who aria-label="Someone else"><option value="">Someone else…</option>${ps.filter(p => !p.user_id || p.id !== myPid()).map(p => `<option value="${p.id}" ${h.player_id === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>` : ''}`}</div>
       </div>
+      ${own ? `<div class="rv-hy">${h.raw_path ? '<span class="mu">🔥 Hype edit on</span><button class="chip" data-unhype>Undo Hype</button>' : '<button class="chip hy" data-hype>🔥 Hype edit</button><span class="mu">Zoom, flash, replay and a beat</span>'}</div>` : ''}
       <div class="rv-nav"><button class="btn g" data-prev ${i ? '' : 'disabled'}>‹ Back</button>${own ? `<button class="btn g" data-del title="Delete for everyone">Bad clip</button>` : ''}<button class="btn" data-next>${i === list.length - 1 ? 'Done ✓' : 'Next ›'}</button></div>`;
   };
   const go2 = d => { i = Math.max(0, Math.min(list.length - 1, i + d)); draw(); };
@@ -1389,6 +1428,21 @@ function reviewPlays(g, list, ps, own, gameId) {
     if (b.dataset.t) { track('play_type', { t: b.dataset.t, changed: (list[i].play_type || '') !== b.dataset.t }); await save1({ play_type: b.dataset.t }); draw(); if (!SHOTS.has(b.dataset.t)) setTimeout(() => { if (i < list.length - 1) go2(1); }, 250); return; }
     if (b.dataset.me !== undefined) { try { const pid = await highlights.claimMine(h.id); track('play_claim'); h.player_id = pid; if (!ps.find(p => p.id === pid)) ps.push({ id: pid, user_id: ME.id, label: (MYP && MYP.name) || 'Me' }); changed = true; draw(); } catch (err) { toast(err.message); } return; }
     if (b.dataset.notme !== undefined) { try { await highlights.unclaimMine(h.id); h.player_id = null; changed = true; draw(); } catch (err) { toast(err.message); } return; }
+    if (b.dataset.hype !== undefined) {
+      if (busy) return; busy = true; R.keepAwake(true); b.disabled = true; const t0 = Date.now();
+      try {
+        b.textContent = 'Loading the clip…'; const raw = await storage.blob(h.path); if (!raw) throw new Error('Could not load this clip.');
+        const who = h.player_id ? (ps.find(p => p.id === h.player_id) || {}) : null;
+        const name = [who && who.user ? who.user.name : who && who.label, g.place].filter(Boolean).join(' · ') || g.title;
+        const c = await makeHype(raw, { stamp: STAMP[h.play_type] || 'BUCKET', name, onP: pr => { b.textContent = `Making it… ${Math.round(pr * 100)}%`; } });
+        b.textContent = 'Saving…'; const key = `${ME.id}/${gameId}/${Date.now()}-hype`;
+        await storage.upload(key + '.mp4', new Blob([c.video], { type: 'video/mp4' }), 'video/mp4'); await storage.upload(key + '.jpg', new Blob([c.poster], { type: 'image/jpeg' }), 'image/jpeg');
+        await save1({ raw_path: h.path, raw_poster: h.poster, path: key + '.mp4', poster: key + '.jpg', dur_s: +c.dur.toFixed(2) });
+        track('hype_edit', { secs: Math.round((Date.now() - t0) / 1000) }); toast('Hype edit saved.');
+      } catch (err) { toast(err.message); }
+      busy = false; R.keepAwake(false); draw(); return;
+    }
+    if (b.dataset.unhype !== undefined) { await save1({ path: h.raw_path, poster: h.raw_poster || h.poster, raw_path: null, raw_poster: null }); toast('Back to the original clip.'); draw(); return; }
     if (b.dataset.del !== undefined) { if (!confirmIn(b)) return; try { await highlights.remove(h.id); list.splice(i, 1); changed = true; if (!list.length) return close(); i = Math.min(i, list.length - 1); draw(); } catch (err) { toast(err.message); } }
   });
   el.addEventListener('click', async e => {
@@ -1457,6 +1511,7 @@ async function composer() {
         <div class="tl" style="margin-top:16px"><b>Cover</b><span class="mu">Slide to pick the thumbnail</span></div>
         <div class="cov"><canvas id="cvp" width="160" height="200"></canvas><input type="range" id="tcv" min="0" step="0.1" aria-label="Cover frame"></div>
         <div class="tl" style="margin-top:18px"><b>Quick Edit</b><span class="mu">Optional</span></div>
+        <label class="ck hyk"><input type="checkbox" id="ehy"> <span><b>🔥 Hype edit</b><br><span class="mu">Zoom in, flash on the make, slow-mo replay and a Jamoja beat. Set the cover to the moment the ball goes in.</span></span></label>
         <label class="f">Look</label><div class="row chips" id="lk">${[['none', 'None'], ['gameday', 'Game Day'], ['punchy', 'Punchy'], ['bw', 'B&amp;W'], ['vintage', 'Vintage'], ['night', 'Night Run']].map(([k, n]) => `<button type="button" class="chip ${k === 'none' ? 'on' : ''}" data-lk="${k}">${n}</button>`).join('')}</div>
         <label class="f" for="ebr">Brightness</label><input type="range" id="ebr" min="-0.2" max="0.2" step="0.01" value="0">
         <label class="f" for="eco">Contrast</label><input type="range" id="eco" min="0.8" max="1.4" step="0.01" value="1">
@@ -1520,6 +1575,7 @@ async function composer() {
     V.querySelector('#ecap').oninput = e => { ed.cap = e.target.value.trim(); paint(); };
     V.querySelector('#epl').onchange = e => { ed.label = e.target.value; paint(); };
     V.querySelector('#etag').onchange = e => { ed.tag = e.target.checked; paint(); };
+    V.querySelector('#ehy').checked = !!ed.hype; V.querySelector('#ehy').onchange = e => { ed.hype = e.target.checked; };
     V.querySelector('#tpv2').onclick = () => {
       v.currentTime = att.start; stopAt = att.end; v.muted = false; v.playbackRate = 1; v.play().catch(() => {});
       const sb = V.querySelector('#slowB');
@@ -1568,9 +1624,15 @@ async function composer() {
             slow: ed.slowLen ? { a: Math.max(0.3, ed.slowAt - s0), b: Math.min(e0 - s0 - 0.3, ed.slowAt - s0 + ed.slowLen) } : null, overlays: await overlayPngs(ed) }, onP);
         } else c = await E.cut(src, s0, e0, onP, att.dur ? att.cover : null);
         await E.close(src);
+        if (att.ed && att.ed.hype) {
+          pm.textContent = 'Making your Hype edit. Keep this screen open.';
+          let hit = att.dur ? att.cover - s0 : null; const ed = att.ed;
+          if (hit != null && ed.slowLen) { const a = ed.slowAt - s0, b2 = a + ed.slowLen; if (hit > b2) hit += ed.slowLen; else if (hit > a) hit = a + 2 * (hit - a); }
+          c = await makeHype(new Blob([c.video], { type: 'video/mp4' }), { hit, stamp: 'BUCKET', name: MYP.name, onP });
+        }
         pm.textContent = 'Uploading…';
         let cover = c.poster;
-        if (att.dur && !edited(att.ed)) { try { cover = await grabFrame(V.querySelector('#ve'), att.cover); } catch (e) { console.warn('cover grab failed, using generated one', e); } }
+        if (att.dur && !edited(att.ed) && !(att.ed && att.ed.hype)) { try { cover = await grabFrame(V.querySelector('#ve'), att.cover); } catch (e) { console.warn('cover grab failed, using generated one', e); } }
         await storage.upload(key + '.mp4', c.video, 'video/mp4'); await storage.upload(key + '-p.jpg', cover, 'image/jpeg');
         row.media = key + '.mp4'; row.poster = key + '-p.jpg';
       }

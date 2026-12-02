@@ -259,3 +259,49 @@ export async function reel(blobs, onProgress) {
   if (!data) throw new Error('Could not make the reel');
   return new Blob([data], { type: 'video/mp4' });
 }
+
+// Hype edit: punch in toward the rim before the make, flash and shake on the make, a stamp (BUCKET, THREE...), a slow-mo replay, and a Jamoja beat under it.
+// o: { w, h (source size), hit (seconds into the clip when the ball drops), dur, fx, fy (0..1 where to push in), stamp, replay, name (PNG bytes), beat (audio bytes or null), look }
+export async function hype(videoBlob, o, onProgress) {
+  const f = await ensure();
+  const id = ++seq, inp = `/h${id}.mp4`, out = `/ho${id}.mp4`;
+  await f.writeFile(inp, new Uint8Array(await videoBlob.arrayBuffer()));
+  const pngs = [['stamp', `/hs${id}.png`], ['replay', `/hr${id}.png`], ['name', `/hn${id}.png`]];
+  for (const [k, p] of pngs) await f.writeFile(p, new Uint8Array(o[k])); // copies: the worker takes ownership of what it is given
+  const beat = o.beat ? `/hb${id}.m4a` : null; if (beat) await f.writeFile(beat, new Uint8Array(o.beat));
+  const ev = n => 2 * Math.round(n / 2);
+  const [W0, H0] = o.w >= o.h ? [ev(o.w * 540 / o.h), 540] : [540, ev(o.h * 540 / o.w)];
+  const D = o.dur, H = Math.max(0.8, Math.min(D - 0.2, o.hit)), FX = o.fx ?? 0.5, FY = o.fy ?? 0.35;
+  const n = x => x.toFixed(2);
+  const Z = `1+0.25*min(1,max(0,(t-${n(H - 0.8)})/0.8))+0.1*gte(t,${n(H)})*exp(-(t-${n(H)})*6)`;
+  const SH = `if(between(t,${n(H)},${n(H + 0.35)}),14*sin(t*80)*(1-(t-${n(H)})/0.35),0)`;
+  const FL = `if(between(t,${n(H)},${n(H + 0.15)}),0.55*(1-(t-${n(H)})/0.15),0)`;
+  const r0 = Math.max(0, H - 1.4), r1 = Math.min(D, H + 0.25), TOT = D + 2 * (r1 - r0);
+  const look = LOOKS[o.look || 'gameday'] || LOOKS.gameday;
+  const v = [`[0:v]scale=${W0}:${H0},fps=30,setsar=1${look ? ',' + look : ''},split=2[a0][r0]`,
+    `[a0]scale=w='2*trunc(iw*(${Z})/2)':h='2*trunc(ih*(${Z})/2)':eval=frame,crop=${W0}:${H0}:x='(iw-ow)*${FX}+${SH}':y='(ih-oh)*${FY}+${SH}*0.6',eq=brightness='${FL}':eval=frame,setsar=1[a1]`,
+    `[a1][1:v]overlay=x='(W-w)/2':y='H*0.10':enable='gte(t,${n(H)})'[a2]`,
+    `[a2][3:v]overlay=x=24:y='H-h-28':enable='lt(t,${n(H)})'[A]`,
+    `[r0]trim=${n(r0)}:${n(r1)},setpts=2*(PTS-STARTPTS),scale=${ev(W0 * 1.2)}:-2,crop=${W0}:${H0}:x='(iw-ow)*${FX}':y='(ih-oh)*${FY}',eq=brightness='if(lt(t,0.18),0.6*(1-t/0.18),0)':eval=frame,setsar=1[r1]`,
+    `[r1][2:v]overlay=24:24[R]`];
+  const bi = 4; // beat input index
+  const music = beat ? `[${bi}:a]atrim=0:${n(TOT)},asetpts=PTS-STARTPTS,volume=0.45,afade=t=in:d=0.2,afade=t=out:st=${n(TOT - 0.8)}:d=0.8[m]` : '';
+  // With the clip's own sound: normal, then half speed under the replay, with the beat mixed in.
+  const withAud = [...v, `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit=2[x0][x1]`, `[x1]atrim=${n(r0)}:${n(r1)},asetpts=PTS-STARTPTS,atempo=0.5[x2]`,
+    `[A][x0][R][x2]concat=n=2:v=1:a=1[v][ca]`, ...(beat ? [music, `[ca][m]amix=inputs=2:duration=first:normalize=0[a]`] : [`[ca]anull[a]`])];
+  const noAud = [...v, `[A][R]concat=n=2:v=1:a=0[v]`, ...(beat ? [music.replace('[m]', '[a]')] : [])];
+  const ins = ['-i', inp, ...pngs.flatMap(([, p]) => ['-i', p]), ...(beat ? ['-i', beat] : [])];
+  const enc = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-t', n(TOT), '-movflags', '+faststart', out];
+  const prog = ({ progress }) => onProgress && onProgress(Math.max(0, Math.min(1, progress)));
+  f.on('progress', prog);
+  let rc;
+  try {
+    rc = await f.exec([...ins, '-filter_complex', withAud.join(';'), '-map', '[v]', '-map', '[a]', '-c:a', 'aac', '-b:a', '128k', ...enc]);
+    if (rc !== 0) { try { await f.deleteFile(out); } catch (e) { /* none */ } rc = await f.exec([...ins, '-filter_complex', noAud.join(';'), '-map', '[v]', ...(beat ? ['-map', '[a]', '-c:a', 'aac', '-b:a', '128k'] : []), ...enc]); }
+  } finally { f.off('progress', prog); }
+  if (rc !== 0) { for (const p of [inp, out, beat, ...pngs.map(x => x[1])]) { if (p) try { await f.deleteFile(p); } catch (e) { /* gone */ } } throw new Error('The Hype edit did not work on this clip.'); }
+  // The thumbnail is grabbed by the page from the finished video: a second ffmpeg.wasm command after this one can hang.
+  const video = await f.readFile(out);
+  for (const p of [inp, out, beat, ...pngs.map(x => x[1])]) { if (p) try { await f.deleteFile(p); } catch (e) { /* gone */ } }
+  return { video, poster: null, dur: TOT, hit: H };
+}
