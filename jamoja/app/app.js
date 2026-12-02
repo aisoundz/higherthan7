@@ -915,7 +915,7 @@ function shotChart(hs, ps, title) {
     ${who.length > 1 ? `<select data-scp aria-label="Show one player"><option value="">Everyone</option>${who.map(p => `<option value="${p.id}">${esc(p.user ? p.user.name : p.label)}</option>`).join('')}</select>` : `<span class="mu" style="font-size:12px">${marked.length} shot${marked.length > 1 ? 's' : ''}</span>`}</div>
     <div data-scc>${courtSvg(shotDots(marked, true))}</div>
     <div class="sc-z" data-scz><div><b>${pct(z.rim)}</b><span>At the rim</span></div><div><b>${pct(z.mid)}</b><span>Mid-range</span></div><div><b>${pct(z.three)}</b><span>Three</span></div></div>
-    <p class="mu" style="font-size:12px;margin:6px 0 0"><i class="sc-k" style="background:#ff5a1f"></i>Make <i class="sc-k" style="background:#ffd23f"></i>Three <span style="color:#9a9aa3">✕</span> Miss · Spots are marked in Review plays.</p></div>`;
+    <p class="mu" style="font-size:12px;margin:6px 0 0"><i class="sc-k" style="background:#ff5a1f"></i>Make <i class="sc-k" style="background:#ffd23f"></i>Three <span style="color:#9a9aa3">✕</span> Miss · ${marked.some(h => h.shot_src === 'auto') ? 'Auto spots are estimates. Fix any in Review plays.' : marked.some(h => h.shot_src === 'cal') ? 'Placed from the video on a calibrated court.' : 'Spots are marked in Review plays.'}</p></div>`;
 }
 function wireShotChart(root, hs) {
   root.querySelectorAll('[data-sc]').forEach(c => { const sel = c.querySelector('[data-scp]'); if (!sel) return;
@@ -1160,6 +1160,86 @@ function drillsCard(rs, me) {
   const top = Object.values(best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).slice(0, 4);
   return `<div class="card pk"><div class="row" style="justify-content:space-between"><span class="mu" style="letter-spacing:.12em;font-size:12px">DRILL BESTS</span><span class="mu" style="font-size:12px">${streak ? `🔥 ${streak}-day streak · ` : ''}${rs.length} drill${rs.length > 1 ? 's' : ''}</span></div>
     <div class="dr-bests">${top.map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('')}</div>${me ? '<a class="btn s g" href="#/drills" style="margin-top:10px">Open drills</a>' : ''}</div>`;
+}
+// Auto shot spots for a game's clips (rough zones, no taps). Loaded only when used: the model is about 13 MB.
+function autoSpotCard(hs, own) {
+  if (!own || LOCAL) return '';
+  const todo = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss' && h.shot_x == null);
+  const auto = hs.filter(h => h.shot_src === 'auto' && h.shot_feet);
+  if (!todo.length && !auto.length) return '';
+  if (!todo.length) return `<div class="card as-c"><div><b>🎯 Make spots exact</b><p class="mu" style="margin:2px 0 0;font-size:13px">${auto.length} spot${auto.length > 1 ? 's are' : ' is'} estimated. Tap the 4 corners of the paint once and Jamoja places every shot exactly.</p></div><button class="btn s g" id="ascal">Make exact</button></div>`;
+  return `<div class="card as-c"><div><b>📍 Shot chart</b><p class="mu" style="margin:2px 0 0;font-size:13px">${todo.length} shot${todo.length > 1 ? 's' : ''} without a spot. Jamoja can find the rim and the shooter and place them for you (rough zones).${auto.length ? ' Or tap the paint corners once to make the placed ones exact.' : ''}</p></div><div class="as-b"><button class="btn s" id="asgo">${auto.length ? 'Try again' : 'Find shot spots'}</button>${auto.length ? '<button class="btn s g" id="ascal">Make exact</button>' : ''}</div></div>`;
+}
+async function runAutoSpots(hs, btn, done, g) {
+  if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
+  const say = t => { btn.textContent = t; };
+  try {
+    const S = await import('./spot.js?v=20261202a');
+    const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
+    const todo = shots.filter(h => h.shot_x == null);
+    say('Opening clips…');
+    const vids = []; for (const h of shots.slice(0, 12)) { try { vids.push(await S.openVideo(storage.url(h.path))); } catch (e) { /* skip */ } }
+    if (vids.length < 2) throw new Error('Need at least 2 clips from this game to find the rim.');
+    const rim = await S.findRim(vids, p => say(`Finding the rim… ${Math.round(p * 100)}%`));
+    if (!rim) throw new Error('Could not find the rim in these clips.');
+    let placed = 0;
+    for (let i = 0; i < todo.length; i++) {
+      say(`Finding shooters… ${i + 1} of ${todo.length}`);
+      const h = todo[i]; let v;
+      try { v = vids[shots.indexOf(h)] || await S.openVideo(storage.url(h.path)); } catch (e) { continue; }
+      const sh = await S.findShooter(v); if (!sh) continue;
+      const feet = [+sh.fx.toFixed(4), +sh.fy.toFixed(4), +sh.h.toFixed(4)];
+      const cs = g && g.court_cal ? S.calSpot(g.court_cal, feet) : null, sp = cs || S.estimateSpot(sh, rim, v.videoWidth, v.videoHeight);
+      const patch = { shot_x: sp.x, shot_y: sp.y, shot_src: cs ? 'cal' : 'auto', shot_feet: feet };
+      await highlights.update(h.id, patch); Object.assign(h, patch); placed++;
+    }
+    track('auto_spots', { n: todo.length, placed, secs: Math.round((Date.now() - t0) / 1000) });
+    toast(placed ? `Placed ${placed} of ${todo.length} shots. Tap a play in Review plays to fix any spot.` : 'Could not find the shooters in these clips.');
+  } catch (e) { toast(e.message); }
+  busy = false; R.keepAwake(false); done();
+}
+// Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
+async function calibrateCourt(g, hs, done) {
+  const S = await import('./spot.js?v=20261202a');
+  const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
+  const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
+  let pts = [];
+  el.innerHTML = `<div class="rv-top"><b>🎯 Make spots exact</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="rv-vw cal-vw"><video class="rv-v" src="${esc(storage.url(clip.path))}" playsinline muted preload="auto"></video><div class="cal-dots"></div></div>
+    <div class="rv-p"><div class="rv-l cal-step"></div><p class="mu" style="margin:0;font-size:13px">Left and right as you see it on screen. Pick a clip where the lines are clear. You only do this once per game.</p></div>
+    <div class="rv-nav"><button class="btn g" data-undo>Undo</button><button class="btn" data-save disabled>Place my shots</button></div>`;
+  const v = el.querySelector('video'), dots = el.querySelector('.cal-dots');
+  v.addEventListener('loadeddata', () => { v.currentTime = Math.min(1, v.duration / 2); }, { once: true });
+  const box = () => { const r = v.getBoundingClientRect(), c = dots.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(r.width / vw, r.height / vh);
+    return { r, w: vw * sc, h: vh * sc, ox: (r.width - vw * sc) / 2, oy: (r.height - vh * sc) / 2, dx: r.left - c.left, dy: r.top - c.top }; };
+  const draw = () => {
+    el.querySelector('.cal-step').innerHTML = pts.length < 4 ? `Tap ${pts.length + 1} of 4: <span style="color:var(--o)">${names[pts.length]}</span>` : 'All 4 set. Place your shots.';
+    el.querySelector('[data-save]').disabled = pts.length < 4;
+    if (!v.videoWidth) return; const b = box();
+    dots.innerHTML = pts.map((p, i) => `<i style="left:${b.dx + b.ox + p[0] * b.w}px;top:${b.dy + b.oy + p[1] * b.h}px">${i + 1}</i>`).join('') +
+      (pts.length > 1 ? `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><polyline fill="none" stroke="#ff5a1f" stroke-width="2" points="${[...pts, ...(pts.length === 4 ? [pts[0]] : [])].map(p => `${b.dx + b.ox + p[0] * b.w},${b.dy + b.oy + p[1] * b.h}`).join(' ')}"/></svg>` : '');
+  };
+  v.addEventListener('seeked', draw); draw();
+  const close = () => { el.remove(); document.documentElement.style.overflow = ''; };
+  el.addEventListener('click', async e => {
+    if (e.target === v && pts.length < 4 && v.videoWidth) {
+      const b = box(), x = (e.clientX - b.r.left - b.ox) / b.w, y = (e.clientY - b.r.top - b.oy) / b.h;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return; pts.push([+x.toFixed(4), +y.toFixed(4)]); return draw();
+    }
+    const btn = e.target.closest('button'); if (!btn) return;
+    if (btn.dataset.x !== undefined) return close();
+    if (btn.dataset.undo !== undefined) { pts.pop(); return draw(); }
+    if (btn.dataset.save !== undefined) {
+      btn.disabled = true; btn.textContent = 'Placing…';
+      try {
+        await games.setCal(g.id, pts); g.court_cal = pts; let n = 0;
+        for (const h of hs) { if (!h.shot_feet || h.shot_src === 'tap') continue; const sp = S.calSpot(pts, h.shot_feet); if (!sp) continue;
+          const patch = { shot_x: sp.x, shot_y: sp.y, shot_src: 'cal' }; await highlights.update(h.id, patch); Object.assign(h, patch); n++; }
+        track('court_cal', { n }); toast(n ? `${n} shot${n > 1 ? 's' : ''} placed exactly.` : 'Saved. New shots will be placed exactly.'); close(); done();
+      } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = 'Place my shots'; }
+    }
+  });
 }
 // Pickup player card: per-game averages across every run this athlete claimed. A résumé built from film.
 function pickupCard(p, tags, hs) {
@@ -1601,7 +1681,7 @@ function reviewPlays(g, list, ps, own, gameId) {
   el.addEventListener('click', async e => {
     const ct = e.target.closest('[data-spot] svg'); if (!ct) return;
     const r = ct.getBoundingClientRect(); const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-    const patch = { shot_x: +x.toFixed(3), shot_y: +y.toFixed(3) }; const t = list[i].play_type || 'Bucket';
+    const patch = { shot_x: +x.toFixed(3), shot_y: +y.toFixed(3), shot_src: 'tap' }; const t = list[i].play_type || 'Bucket';
     if (isThreeSpot(x, y) && (t === 'Bucket' || t === 'Jumper')) patch.play_type = 'Three';
     if (!isThreeSpot(x, y) && t === 'Three') patch.play_type = 'Jumper';
     track('shot_spot', { three: isThreeSpot(x, y) }); await save1(patch); draw();
@@ -2207,7 +2287,7 @@ async function gamePage(id) {
     ${own ? `<form id="af" class="row" style="margin-top:10px"><input class="t" id="an" placeholder="Name or shirt, like Jay or white shirt" style="flex:1"><button class="btn s">Add</button></form>` : ''}
     ${!myClaim && ps.some(p => !p.user_id) ? `<div class="card" style="margin-top:12px"><b>${LOCAL ? 'Which one is you?' : 'Are you in this game?'}</b><p class="mu" style="margin:4px 0 10px">Tap your name to put these plays on your profile.</p><div class="row">${ps.filter(p => !p.user_id).map(p => `<button class="btn s" data-claim="${p.id}">I'm ${esc(p.label)}</button>`).join('')}</div></div>` : ''}
     ${myClaim ? `<p class="mu" style="margin-top:10px">You are <b>${esc(myClaim.label)}</b> in this game. <button class="btn s g" data-release="${myClaim.id}">Not me</button></p>` : ''}
-    ${runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${hs.length ? nbox + lbox : ''}
+    ${runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${autoSpotCard(hs, own)}${hs.length ? nbox + lbox : ''}
     ${own ? `<div class="row" style="margin-top:16px"><a class="btn g" href="#/new?game=${id}">+ Upload or record clips</a><button class="btn g" id="dg">Delete game</button></div>` : ''}
     ${LOCAL || ME ? '' : `<p class="foot">Want highlights from your games? <a href="#/login?mode=up">Create a free Jamoja account</a></p>`}`;
   const fileFor = async h => { const b = await storage.blob(h.path); return new File([b], `${g.title.replace(/[^\w]+/g, '-')}-${h.label.replace(/\s+/g, '-')}.mp4`, { type: 'video/mp4' }); };
@@ -2257,6 +2337,8 @@ async function gamePage(id) {
   clearInterval(window.LB_T);
   if (!autoLive) window.LB_T = setInterval(async () => { if (!location.hash.startsWith('#/g/' + id)) { clearInterval(window.LB_T); return; } const ss = await live.sessions(g.id).catch(() => []); if (ss.some(x => x.isLive)) { clearInterval(window.LB_T); gamePage(id); } }, 10000);
   wireShotChart(V, hs); countViews(V);
+  const asb = document.getElementById('asgo'); if (asb) asb.onclick = () => runAutoSpots(hs, asb, () => gamePage(id), g);
+  const cal = document.getElementById('ascal'); if (cal) cal.onclick = () => calibrateCourt(g, hs, () => gamePage(id));
   V.onchange = async ev => {
     const s = ev.target.closest('[data-hp]'), t = ev.target.closest('[data-pt]');
     try {

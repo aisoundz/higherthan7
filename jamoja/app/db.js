@@ -84,6 +84,7 @@ export const profiles = {
 };
 
 export const games = {
+  async setCal(id, court_cal) { if (sb) { chk(await sb.from('games').update({ court_cal }).eq('id', id)); return; } if (M.games[id]) M.games[id].court_cal = court_cal; await save(); },
   async create(g) { if (sb) return chk(await sb.from('games').insert(g).select().single()); const r = { id: uid(), created_at: now(), ...g }; M.games[r.id] = r; await save(); return r; },
   async get(id) {
     if (sb) return chk(await sb.from('games').select('*, owner:profiles!games_owner_id_fkey(id,name,handle,avatar)').eq('id', id).maybeSingle());
