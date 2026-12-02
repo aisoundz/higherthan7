@@ -345,6 +345,31 @@ select,input,textarea{font-size:16px!important}
 .dr-pb span{color:var(--o);font-weight:700}.dr-pb b+span{color:#9a9aa3;font-weight:400}
 .cam-tag{white-space:nowrap}
 .eyebrow{font:700 11px/1 Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a1a1aa}
+
+/* Design pass 2: one system. Tokens, line icons, one card, one button family, one chip. */
+:root{--gold:#ffd23f;--live:#ff3040;--mu2:#71717a;--r-s:8px;--r-m:12px;--r-l:16px;--s2:8px;--s3:12px;--s4:16px;--s5:24px}
+.ic{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block}
+.fire span{filter:none!important;display:grid;place-items:center}.fire span .ic{width:30px;height:30px;stroke-width:1.8;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.fire.on span .ic{fill:var(--o);stroke:var(--o)}
+.acts .fire span .ic{width:22px;height:22px;filter:none}
+.vbtn span .ic{width:26px;height:26px}
+.compose .ic .ic,.compose .ic svg{width:24px;height:24px;color:var(--mu)}
+.card{padding:var(--s4);border-radius:var(--r-l);margin-bottom:var(--s3)}
+.btn{min-height:48px;border-radius:var(--r-m);font-size:16px}
+.btn.g{background:var(--p2);border:1px solid var(--ln);color:var(--ink)}
+.btn.s{min-height:44px;padding:0 14px;font-size:15px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;font-size:14px}
+.sports .chip,.chips .chip{min-height:40px}
+.sports .chip.on{background:var(--ink);color:#0a0a0b;border-color:var(--ink)}
+h2{margin:var(--s5) 0 var(--s3)}
+.mu{color:var(--mu)}
+.runs-empty{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 var(--s4);border:1px dashed var(--ln);border-radius:var(--r-m);text-decoration:none;font-size:14px}
+.runs-empty b{color:var(--o);white-space:nowrap}
+.bt-head .eyebrow,.dr-new{display:inline-flex;align-items:center;gap:6px}
+.dr-vs{display:flex;align-items:center;gap:8px}
+.rv-top b{display:inline-flex;align-items:center;gap:8px}
+.rb-where .ic,.pcourts .ic,.rp-h .ic{color:var(--o)}
+.pcourts a{min-height:36px}
 </style>
 </head>
 <body>
