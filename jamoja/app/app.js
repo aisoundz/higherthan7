@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261202m';
-import * as R from './rec.js?v=20261202m';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261202m';
+import * as E from './engine.js?v=20261205a';
+import * as R from './rec.js?v=20261205a';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261205a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261202m';
+const APP_V = '20261205a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -151,7 +151,7 @@ async function refreshBadge() {
 function topbar() {
   clearInterval(BDG_T); if (ME && !LOCAL) { setTimeout(refreshBadge, 50); BDG_T = setInterval(refreshBadge, 60000); }
   TR.innerHTML = ME
-    ? (MYP ? `<a class="bell" href="#/inbox" aria-label="Messages"><svg viewBox="0 0 24 24"><path d="M21.5 3.5 10.5 13.5M21.5 3.5l-7 18-4-8-8-4z"/></svg><span class="bdg" id="bdg" hidden></span></a><a href="#/u/${esc(MYP.handle)}" aria-label="Find people" class="bell" style="display:flex"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></svg></a>` : '')
+    ? (MYP ? `<a class="bell" href="#/inbox" aria-label="Messages"><svg viewBox="0 0 24 24"><path d="M21.5 3.5 10.5 13.5M21.5 3.5l-7 18-4-8-8-4z"/></svg><span class="bdg" id="bdg" hidden></span></a><a href="#/people" aria-label="Find people" class="bell" style="display:flex"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></svg></a>` : '')
     : LOCAL ? '' : `<a class="btn s g" href="#/login">Sign in</a>`;
   const nav = document.getElementById('nav'); if (!nav) return;
   const h = location.hash || '#/';
@@ -227,14 +227,15 @@ let FEED_SPORT = '', FEED_TAB = 'all';
 async function home() {
   const parts = ME ? await R.savedParts() : [];
   const top = !ME
-    ? `${inAppCard()}<section class="hero"><h1>Where athletes get seen.</h1><p>The social network for athletes and everyone who trains. Hoopers, lifters, runners, CrossFit. Post your work, film your games, and Jamoja cuts the highlights for you.</p>
+    ? `${inAppCard()}<section class="hero"><h1>Where athletes get seen.</h1><p>Film your run. Tap the rim. Get every bucket. Jamoja's AI finds your highlights and cuts them on your phone, then your crew claims their plays.</p><p class="mu" style="font-size:14px;margin-top:-4px">Basketball first. Lifters, runners and every sport are welcome to post.</p>
       <div class="row"><a class="btn" href="#/login?mode=up">Create free account</a><a class="btn g" href="#/login">Sign in</a></div></section>`
     : `${parts.length ? `<div class="card" id="savedrec" style="border-color:var(--o)"><b>Your recording is saved</b><br><span class="mu">${mmss(parts.reduce((x, p) => x + (p.dur || 0), 0))} of video on this phone${parts.reduce((x, p) => x + (p.marks || []).length, 0) ? `, ${parts.reduce((x, p) => x + (p.marks || []).length, 0)} plays marked` : ''}. Turn it into highlights, or delete it.</span><div class="row" style="margin-top:10px"><a class="btn s" href="#/new?auto=1">Make highlights</a><button class="btn s g" id="delrec">Delete</button></div></div>` : ''}
+      <a class="card hlcta" href="#/new"><span class="hlcta-ic">${ic('target')}</span><span><b>Make highlights from a game</b><br><span class="mu">Upload your run. Tap the rim. Get every bucket.</span></span></a>
       <a class="card compose" href="#/post">${avatar(MYP, 40)}<span class="mu">What's up, ${esc((MYP.name || '').split(' ')[0])}? Post a play, a workout, a run…</span><span class="cmp-ic">${ic('camera')}</span></a>`;
   V.innerHTML = `<div id="strail"></div><div id="potw"></div>${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
     <div class="row sports" id="sp">${['All', ...SPORTS].map(x => `<button class="chip ${(x === 'All' ? '' : x) === FEED_SPORT ? 'on' : ''}" data-sp="${x === 'All' ? '' : esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div id="feed"><p class="mu">Loading…</p></div>
-    ${ME && !LOCAL ? '<div id="mine"></div>' : ''}<p class="foot">Jamoja beta${LOCAL ? ' · saved on this phone' : mode === 'mock' ? ' · test mode' : ''}. 18 and older during testing.</p>`;
+    ${ME && !LOCAL ? '<div id="mine"></div>' : ''}<p class="foot">Jamoja beta${LOCAL ? ' · saved on this phone' : mode === 'mock' ? ' · test mode' : ''}. 18 and older during testing. <a href="../legal/">Privacy and Terms</a></p>`;
   const dr = V.querySelector('#delrec'); if (dr) dr.onclick = async () => { if (!confirmIn(dr)) return; await R.clearParts(parts.map(p => p.id)); V.querySelector('#savedrec').remove(); toast('Recording deleted.'); };
   V.querySelector('#sp').onclick = e => { const b = e.target.closest('[data-sp]'); if (!b) return; FEED_SPORT = b.dataset.sp; home(); };
   storyRail(V.querySelector('#strail')); potw(V.querySelector('#potw'));
@@ -259,8 +260,10 @@ async function drawFeed() {
   let hl = [], ps = [];
   try { [hl, ps] = await Promise.all([highlights.feed(FEED_SPORT, 30, ids), posts.feed(FEED_SPORT, 30, ids)]); }
   catch (e) { console.error(e); box.innerHTML = `<div class="err">Could not load the feed. Pull down to refresh.</div>`; return; }
+  // One game should not flood the feed: untagged, unedited clips from the same game collapse into one card. Claimed or hyped plays stand alone.
+  const byGame = new Map(); hl = hl.filter(h => { if (h.player || h.raw_path) return true; const g = byGame.get(h.game_id); if (g) { g._more = (g._more || 0) + 1; return false; } byGame.set(h.game_id, h); return true; });
   const items = [...hl.map(h => ({ t: 'h', at: h.created_at, h })), ...ps.map(x => ({ t: 'p', at: x.created_at, x }))].sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 40);
-  const pinned = !FEED_SPORT && FEED_TAB === 'all' && items.length < 3 ? `<article class="post"><div class="pin">Pinned · Welcome to Jamoja</div><video src="../reel.mp4" poster="../poster.jpg" playsinline muted loop preload="metadata"></video><div class="meta"><b>Anis Taylor</b><span class="mu">Founder · Basketball · Anaheim. Built by an athlete, for athletes.</span><a class="mu" href="../profile/">See a full player profile</a></div></article>` : '';
+  const pinned = !FEED_SPORT && FEED_TAB === 'all' && items.length < 3 ? `<article class="post pinned"><div class="pin">Pinned · Welcome to Jamoja</div><video src="../reel.mp4" poster="../poster.jpg" playsinline muted loop preload="metadata"></video><div class="meta"><b>Anis Taylor</b><span class="mu">Founder · Basketball · Anaheim. Built by an athlete, for athletes.</span><a class="mu" href="../profile/">See a full player profile</a></div></article>` : '';
   const empty = FEED_TAB === 'following' && !fol.length && !items.length;
   let sugg = '';
   if (ME && (empty || fol.length < 3)) {
@@ -311,7 +314,7 @@ async function renderItems(box, items, opt = {}) {
   const whoName = h => h.player ? (h.player.user ? '@' + h.player.user.handle : h.player.label) : '';
   const hCard = h => `<article class="post" data-id="${h.id}"><video data-hid="${h.id}" data-src="${esc(storage.url(h.path))}" poster="${esc(storage.url(h.poster))}" style="background-image:url('${esc(storage.url(h.poster))}')" playsinline muted loop preload="none"></video>
     <div class="side"><button class="fire ${lit.has(h.id) ? 'on' : ''}" data-fire="${h.id}" aria-label="Fire"><span>${ic('flame')}</span><b>${h.fire || 0}</b></button><button class="fire" data-cm="h:${h.id}" aria-label="Comments"><span>${ic('comment')}</span><b>${cch[h.id] || 0}</b></button><button class="fire" data-share="${h.id}" aria-label="Share"><span>${ic('share')}</span><b>Share</b></button><button class="fire" data-more="h:${h.id}" aria-label="More"><span>${ic('more')}</span><b></b></button></div>
-    <div class="meta">${h.play_type ? `<span class="cap">${esc(h.play_type)}</span>` : ''}<b>${who(h) || (h.game.owner && MYP && h.game.owner.handle === MYP.handle ? `<a href="#/g/${h.game_id}">Who is this? Tag them</a>` : 'Who is this?')}</b><a href="#/g/${h.game_id}">${esc(h.game.title)}</a><span class="mu">${esc(h.game.sport)}${h.game.place ? ' · 📍 ' + courtLink(h.game.place) : ''}${h.game.owner ? ` · filmed by <a href="#/u/${esc(h.game.owner.handle)}">@${esc(h.game.owner.handle)}</a>` : ''}${h.views ? ' · ' + views(h.views) : ''}</span>${!h.player ? `<a class="mu" href="#/g/${h.game_id}">In this play? Claim it</a>` : ''}</div></article>`;
+    <div class="meta">${h.play_type ? `<span class="cap">${esc(h.play_type)}</span>` : ''}<b>${who(h) || (h._more ? `<a href="#/g/${h.game_id}">+${h._more} more plays from this game</a>` : h.game.owner && MYP && h.game.owner.handle === MYP.handle ? `<a href="#/g/${h.game_id}">Who is this? Tag them</a>` : 'Who is this?')}</b><a href="#/g/${h.game_id}">${esc(h.game.title)}</a><span class="mu">${esc(h.game.sport)}${h.game.place ? ' · 📍 ' + courtLink(h.game.place) : ''}${h.game.owner ? ` · filmed by <a href="#/u/${esc(h.game.owner.handle)}">@${esc(h.game.owner.handle)}</a>` : ''}${h.views ? ' · ' + views(h.views) : ''}</span>${!h.player ? `<a class="mu" href="#/g/${h.game_id}">${h._more ? 'In this game? Tag yourself' : 'In this play? Claim it'}</a>` : ''}</div></article>`;
   const media = x => x.kind === 'photo' ? `<img class="pm" src="${esc(storage.url(x.media))}" alt="" loading="lazy">`
     : x.kind === 'video' ? `<video class="pm" data-pv="1" data-src="${esc(storage.url(x.media))}" poster="${esc(storage.url(x.poster))}" style="background-image:url('${esc(storage.url(x.poster))}')" playsinline muted loop preload="none"></video>`
     : x.kind === 'youtube' ? `<button class="yt" data-yt="${esc(x.youtube_id)}" aria-label="Play YouTube video"><img src="https://i.ytimg.com/vi/${esc(x.youtube_id)}/hqdefault.jpg" alt="" loading="lazy"><span>▶</span></button>` : '';
@@ -501,7 +504,7 @@ async function alertsPage() {
   const list = await notes.list(ME.id).catch(err => { V.innerHTML = `<div class="err">${esc(err.message)}</div>`; return null; });
   if (!list) return;
   await storage.prep(list.map(n => n.actor && n.actor.avatar).filter(Boolean));
-  V.innerHTML = `<h1>Activity</h1>${installCard()}${list.length ? list.map(n => `<a class="nrow ${n.read_at ? '' : 'new'}" href="${noteLink(n)}">${avatar(n.actor, 44)}<span><b>${esc(n.actor ? n.actor.name : 'Someone')}</b> ${esc((NOTE_TEXT[n.type] || (() => ''))(n))}<br><span class="mu">${ago(n.created_at)}</span></span></a>`).join('')
+  V.innerHTML = `<h1>Activity</h1>${installCard('activity')}${list.length ? list.map(n => `<a class="nrow ${n.read_at ? '' : 'new'}" href="${noteLink(n)}">${avatar(n.actor, 44)}<span><b>${esc(n.actor ? n.actor.name : 'Someone')}</b> ${esc((NOTE_TEXT[n.type] || (() => ''))(n))}<br><span class="mu">${ago(n.created_at)}</span></span></a>`).join('')
     : `<p class="mu">Nothing yet. Post, film a run and follow your crew. When people 🔥, comment, follow or view your profile, it shows up here.</p>`}`;
   bindInstall();
   if (list.some(n => !n.read_at)) { await notes.readAll(ME.id).catch(() => {}); refreshBadge(); }
@@ -536,8 +539,10 @@ async function ensurePush(ask) {
   } catch (e) { console.error(e); if (ask) toast('Could not turn on notifications: ' + e.message); return false; }
 }
 function bindPush() { const b = document.getElementById('pushon'); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Turning on…'; if (await ensurePush(true)) { b.closest('.inst').innerHTML = '<b>Notifications are on 🔔</b>'; toast('Notifications are on.'); } else { b.disabled = false; b.textContent = 'Turn on notifications'; } }; }
-function installCard() {
+function installCard(where) {
   if (STANDALONE() || IN_APP) return pushCard();
+  // Ask to add to Home Screen only after the first highlights are made, and only on Home (not twice).
+  try { if (where === 'activity' || !localStorage.getItem('jm.made')) return ''; } catch (e) { return ''; }
   if (PUSH_OK() && !/iPhone|iPad|iPod/i.test(UA)) { const pc = pushCard(); if (pc) return pc; }
   try { if (localStorage.getItem('jm.inst.x')) return ''; } catch (e) { /* private */ }
   const ios = /iPhone|iPad|iPod/i.test(UA);
@@ -709,8 +714,8 @@ async function runsRail() {
   await storage.prep(list.map(g => g.owner && g.owner.avatar).filter(Boolean));
   const soon = g => Math.abs(new Date(g.starts_at) - Date.now()) < 3 * 3600e3 && new Date(g.starts_at) <= Date.now() + 15 * 60e3;
   list = list.filter(g => liveIds.has(g.id) || new Date(g.starts_at) > Date.now() - 3 * 3600e3); // a run that started over 3 hours ago is over
-  return banner + `<div class="runs"><div class="runs-h"><b>Runs</b><a href="#/new">+ Post a run</a></div><div class="rail">${list.length ? list.map(g => `<a class="runc ${liveIds.has(g.id) ? 'onair' : soon(g) ? 'now' : ''}" href="#/g/${g.id}"><span class="rt">${liveIds.has(g.id) ? '🔴 LIVE' : soon(g) ? '● ON NOW' : esc(whenLabel(g.starts_at))}</span><b>${esc(g.title)}</b><span class="mu">${esc(g.place || g.sport)}</span><span class="rg">${g.owner ? avatar(g.owner, 22) : ''}<span>${g.going + 1} in</span></span></a>`).join('')
-    : `<a class="runs-empty" href="#/new"><span class="mu">No runs yet. Tell your crew where you're playing.</span><b>Post one</b></a>`}</div></div>`;
+  return banner + `<div class="runs"><div class="runs-h"><b>Runs</b><a href="#/new?run=1">+ Post a run</a></div><div class="rail">${list.length ? list.map(g => `<a class="runc ${liveIds.has(g.id) ? 'onair' : soon(g) ? 'now' : ''}" href="#/g/${g.id}"><span class="rt">${liveIds.has(g.id) ? '🔴 LIVE' : soon(g) ? '● ON NOW' : esc(whenLabel(g.starts_at))}</span><b>${esc(g.title)}</b><span class="mu">${esc(g.place || g.sport)}</span><span class="rg">${g.owner ? avatar(g.owner, 22) : ''}<span>${g.going + 1} in</span></span></a>`).join('')
+    : `<a class="runs-empty" href="#/new?run=1"><span class="mu">No runs yet. Tell your crew where you're playing.</span><b>Post one</b></a>`}</div></div>`;
 }
 async function runBox(g, own) {
   if (!g.starts_at && !own) return '';
@@ -719,8 +724,8 @@ async function runBox(g, own) {
   const imIn = ME && going.some(p => p.id === ME.id);
   const map = g.place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(g.place)}` : '';
   return `<div class="card runbox">${g.starts_at ? `<div class="rb-when">🕒 ${esc(whenLabel(g.starts_at))}</div>` : ''}${g.place ? `<div class="rb-where">${ic('pin')} <a href="${courtUrl(g.place)}">${esc(g.place)}</a> <a class="mu" href="${g.lat != null ? `https://www.google.com/maps/search/?api=1&query=${g.lat},${g.lng}` : map}" target="_blank" rel="noopener">· Map</a></div>` : own ? `<button class="btn s g" id="setspot" style="margin-top:6px">📍 Add this court (use my location)</button>` : ''}${g.notes ? `<p style="margin:6px 0 0">${nl(g.notes)}</p>` : ''}
-    <div class="rb-going">${g.owner ? avatar(g.owner, 30) : ''}${going.slice(0, 8).map(p => avatar(p, 30)).join('')}<span class="mu">${going.length + 1} in</span></div>
-    ${own ? '' : ME ? `<button class="btn w ${imIn ? 'g' : ''}" id="rsvp" style="margin-top:10px">${imIn ? "✓ You're in" : "I'm in"}</button>` : `<a class="btn w" href="#/login?mode=up&next=${encodeURIComponent('#/g/' + g.id)}" style="margin-top:10px">I'm in (sign up free)</a>`}</div>`;
+    ${g.starts_at ? `<div class="rb-going">${g.owner ? avatar(g.owner, 30) : ''}${going.slice(0, 8).map(p => avatar(p, 30)).join('')}<span class="mu">${going.length + 1} in</span></div>` : ''}
+    ${own || !g.starts_at ? '' : ME ? `<button class="btn w ${imIn ? 'g' : ''}" id="rsvp" style="margin-top:10px">${imIn ? "✓ You're in" : "I'm in"}</button>` : `<a class="btn w" href="#/login?mode=up&next=${encodeURIComponent('#/g/' + g.id)}" style="margin-top:10px">I'm in (sign up free)</a>`}</div>`;
 }
 async function liveBox(g) {
   if (LOCAL) return '';
@@ -857,7 +862,7 @@ async function courtPage(place) {
   const map = ll ? `https://www.google.com/maps/search/?api=1&query=${ll.lat},${ll.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
   V.innerHTML = `<div class="court-h"><span class="mu">COURT</span><h1>${esc(place)}</h1><p class="mu">${runs.length} run${runs.length === 1 ? '' : 's'} · ${hs.length} highlight${hs.length === 1 ? '' : 's'} · <a href="${map}" target="_blank" rel="noopener">Map</a></p></div>
     ${runs.some(g => liveIds.has(g.id)) ? `<a class="card livebar" href="#/g/${runs.find(g => liveIds.has(g.id)).id}"><span class="lvdot"></span><b>Live here right now</b><span class="mu">Tap to watch</span></a>` : ''}
-    <div id="cpotw"></div><a class="btn w" href="#/new?place=${encodeURIComponent(place)}" style="margin:12px 0">+ Post a run here</a>
+    <div id="cpotw"></div><a class="btn w" href="#/new?run=1&place=${encodeURIComponent(place)}" style="margin:12px 0">+ Post a run here</a>
     <h2>Next runs here</h2>${soonRuns.length ? gameList(soonRuns) : `<p class="mu">Nothing posted. Post one and your crew will see it.</p>`}
     <h2>👑 King of the Court</h2>${board.length ? `<div class="list">${board.map((k, i) => `<a href="#/u/${esc(k.u.handle)}"><span class="row" style="gap:10px;flex-wrap:nowrap"><b style="width:18px">${i + 1}</b>${avatar(k.u, 34)}<span><b>${esc(k.u.name)}</b><br><span class="mu">${k.n} highlight${k.n === 1 ? '' : 's'} · 🔥 ${k.f}</span></span></span></a>`).join('')}</div>` : `<p class="mu">No crown yet. Claim your plays from a game filmed here to get on the board.</p>`}
     ${regulars.length ? `<h2>Regulars</h2><div class="row">${regulars.map(r => `<a href="#/u/${esc(r.u.handle)}" title="${esc(r.u.name)}">${avatar(r.u, 40)}</a>`).join('')}</div>` : ''}
@@ -889,12 +894,12 @@ function boxScore(ps, hs) {
     else if (t === 'Rebound') r.reb++; else if (t === 'Dime') r.ast++; else if (t === 'Steal') r.stl++; else if (t === 'Block') r.blk++;
   }
   const list = [...rows.values()].sort((a, b) => b.pts - a.pts || b.reb + b.ast - a.reb - a.ast);
-  const top = list[0] && list[0].pts ? list[0] : null;
+  const top = list.find(r => r.p && r.pts) || null;
   const mix = {}; hs.forEach(h => { const t = h.play_type || 'Bucket'; mix[t] = (mix[t] || 0) + 1; });
   const name = r => r.p ? (r.p.user ? `<a href="#/u/${esc(r.p.user.handle)}">${esc(r.p.user.name)}</a>` : `${esc(r.p.label)} <span class="bx-c">is this you?</span>`) : '<span class="mu">Not tagged yet</span>';
   return `<div class="card bx"><div class="row" style="justify-content:space-between"><span class="eyebrow">BOX SCORE</span><span class="mu" style="font-size:12px">${Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${esc(t.toLowerCase())}${n > 1 && !/s$/.test(t) ? 's' : ''}`).join(' · ')}</span></div>
     <table><thead><tr><th>Player</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th></tr></thead><tbody>
-    ${list.map(r => `<tr class="${r === top ? 'lead' : ''}"><td>${r === top ? '🔥 ' : ''}${name(r)}</td><td><b>${r.pts}</b></td><td>${r.fgm}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td></tr>`).join('')}
+    ${list.map(r => `<tr class="${r === top && r.p ? 'lead' : ''}${r.p ? '' : ' untag'}"><td>${r === top && r.p ? '🔥 ' : ''}${name(r)}</td><td><b>${r.pts}</b></td><td>${r.fgm}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td></tr>`).join('')}
     </tbody></table><p class="mu" style="font-size:12px;margin:8px 0 0">Made from tagged plays. Tag a rebound, dime, steal or block in Review plays and it shows up here. Points count 2 per bucket, 3 per three.</p></div>`;
 }
 // Shot chart: a half court (50 x 47 ft, 10 units per ft, baseline on top). Spots are saved 0..1 so the drawing can change.
@@ -1352,7 +1357,7 @@ async function battlePage(id) {
   const d = drillById(b.drill_id); if (!d) { V.innerHTML = '<h1>Unknown drill</h1>'; return; }
   await storage.prep([b.challenger && b.challenger.avatar, b.opponent && b.opponent.avatar].filter(Boolean));
   const st = bState(b), amOpp = b.opponent_id === ME.id, amCh = b.challenger_id === ME.id;
-  const side = (p, r, won, k) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : '—'}</span>${r && r.video_path ? `<button class="chip bt-proof" data-proof="${k}">▶ Watch proof</button>` : ''}</div>`;
+  const side = (p, r, won, k) => `<div class="bt-side ${won ? 'won' : ''}">${avatar(p, 64)}<b>${esc(p ? p.name : 'Player')}</b>${won ? '<span class="bt-crown">👑 WINNER</span>' : ''}<div class="bt-score">${r ? drillScore(d, r) : '?'}</div><span class="mu">${r ? (d.kind === 'shots' ? pctOf(r.makes, r.attempts) + '%' : 'makes') : st === 'open' ? 'Not shot yet' : 'No score'}</span>${r && r.video_path ? `<button class="chip bt-proof" data-proof="${k}">▶ Watch proof</button>` : ''}</div>`;
   const left = new Date(b.expires_at) - Date.now(), hrs = Math.max(0, Math.round(left / 3600e3));
   V.innerHTML = `<div class="bt-head"><span class="eyebrow">${ic('h2h')} HEAD TO HEAD</span><h1 style="margin:4px 0 0">${esc(d.name)}</h1><p class="mu" style="margin:2px 0 0">${drillLen(d)} · most makes wins</p>${b.verified ? '<span class="cam-tag" style="margin-top:6px;display:inline-block">📹 Camera battle · makes counted on video</span>' : '<span class="mu" style="font-size:12px">Honor system</span>'}</div>
     <div class="bt-split">${side(b.challenger, b.ch, b.winner_id && b.winner_id === b.challenger_id, 'ch')}<div class="bt-vs">VS</div>${side(b.opponent, st === 'open' && amCh ? null : b.op, b.winner_id && b.winner_id === b.opponent_id, 'op')}</div>
@@ -1385,13 +1390,13 @@ function autoSpotCard(hs, own) {
   const auto = hs.filter(h => h.shot_src === 'auto' && h.shot_feet);
   if (!todo.length && !auto.length) return '';
   if (!todo.length) return `<div class="card as-c"><div><b>${ic('target')} Make spots exact</b><p class="mu" style="margin:2px 0 0;font-size:13px">${auto.length} spot${auto.length > 1 ? 's are' : ' is'} estimated. Tap the 4 corners of the paint once and Jamoja places every shot exactly.</p></div><button class="btn s g" id="ascal">Make exact</button></div>`;
-  return `<div class="card as-c"><div><b>${ic('pin')} Shot chart</b><p class="mu" style="margin:2px 0 0;font-size:13px">${todo.length} shot${todo.length > 1 ? 's' : ''} without a spot. Jamoja can find the rim and the shooter and place them for you (rough zones).${auto.length ? ' Or tap the paint corners once to make the placed ones exact.' : ''}</p></div><div class="as-b"><button class="btn s" id="asgo">${auto.length ? 'Try again' : 'Find shot spots'}</button>${auto.length ? '<button class="btn s g" id="ascal">Make exact</button>' : ''}</div></div>`;
+  return `<div class="card as-c"><div><b>${ic('pin')} Shot chart</b><p class="mu" style="margin:2px 0 0;font-size:13px">${todo.length} shot${todo.length > 1 ? 's' : ''} without a spot. Jamoja can find the rim and the shooter and place them for you (rough zones).${auto.length ? ' Or tap the paint corners once to make the placed ones exact.' : ''}</p></div><div class="as-b"><button class="btn s g" id="asgo">${auto.length ? 'Try again' : 'Find shot spots'}</button>${auto.length ? '<button class="btn s g" id="ascal">Make exact</button>' : ''}</div></div>`;
 }
 async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261202m');
+    const S = await import('./spot.js?v=20261205a');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1417,7 +1422,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261202m');
+  const S = await import('./spot.js?v=20261205a');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1488,10 +1493,10 @@ function runReport(g, ps, hs) {
   const top = [...hs].sort((a, b) => (b.fire || 0) - (a.fire || 0) || (b.views || 0) - (a.views || 0)).slice(0, 3);
   const types = {}; hs.forEach(h => { if (h.play_type) types[h.play_type] = (types[h.play_type] || 0) + 1; });
   const tline = Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${esc(t)}${n > 1 && !/s$/.test(t) ? 's' : ''}`).join(' · ');
-  const when = g.starts_at ? new Date(g.starts_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (g.played_on || '');
+  const when = g.starts_at ? new Date(g.starts_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (g.played_on ? new Date(g.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
   return `<div class="card report"><span class="eyebrow">RUN REPORT</span>
     <div class="rp-h"><b>${esc(g.title)}</b><span class="mu">${g.place ? ic('pin') + ' ' + courtLink(g.place) + ' · ' : ''}${esc(when)}</span></div>
-    <div class="rp-s"><div><b>${hs.length}</b><span>${hs.length === 1 ? 'play' : 'plays'}</span></div><div><b>${ps.length || '·'}</b><span>${ps.length === 1 ? 'player' : 'players'}</span></div><div><b>${hs.reduce((a, h) => a + (h.views || 0), 0)}</b><span>views</span></div></div>
+    <div class="rp-s"><div><b>${hs.length}</b><span>${hs.length === 1 ? 'play' : 'plays'}</span></div><div><b>${ps.length}</b><span>${ps.length === 1 ? 'player' : 'players'}</span></div><div><b>${hs.reduce((a, h) => a + (h.views || 0), 0)}</b><span>views</span></div></div>
     ${tline ? `<p class="mu" style="margin:8px 0 0">${tline}</p>` : ''}
     <p style="margin:10px 0 4px"><b>Top plays</b></p><div class="tiles rp-t">${top.map(h => `<span class="tile"><img src="${esc(storage.url(h.poster))}" alt="" loading="lazy"><span class="tlab">${esc(h.play_type || h.label)}</span></span>`).join('')}</div></div>`;
 }
@@ -1938,7 +1943,8 @@ async function composer() {
   if (!ME) return needLogin('#/post');
   setTimeout(() => { const q = document.getElementById('qlive'); if (q) q.onclick = quickLive; }, 0);
   let att = null; // {kind, file?, yt?}
-  V.innerHTML = `<div class="row" style="gap:8px;margin-bottom:14px;flex-wrap:nowrap"><button class="btn gd-live" id="qlive" type="button" style="flex:1"><span class="lvdot"></span> Go live</button><a class="btn g" href="#/new" style="flex:1;min-height:58px;display:flex;align-items:center;justify-content:center;gap:8px">${ic('pin')} Post a run</a></div>
+  V.innerHTML = `<a class="card hlcta big" href="#/new"><span class="hlcta-ic">${ic('target')}</span><span><b>Upload a game, get highlights</b><br><span class="mu">Upload a full game. Tap the rim once and Jamoja cuts every bucket.</span></span></a>
+    <div class="row" style="gap:8px;margin-bottom:14px;flex-wrap:nowrap"><button class="btn gd-live" id="qlive" type="button" style="flex:1"><span class="lvdot"></span> Go live</button><a class="btn g" href="#/new?run=1" style="flex:1;min-height:58px;display:flex;align-items:center;justify-content:center;gap:8px">${ic('pin')} Post a run</a></div>
     <h1>New post</h1>
     <div class="card"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px">${avatar(MYP, 40)}<textarea id="pt" class="t ta" maxlength="1000" rows="4" placeholder="What's up? A workout, a big win, a run you're putting together…"></textarea></div>
       <div id="att"></div>
@@ -1947,7 +1953,7 @@ async function composer() {
         <button class="btn s g" id="ytb" type="button">▶ YouTube link</button></div>
       <label class="f" for="ps">Sport</label><select class="t" id="ps">${SPORTS.map(x => `<option ${MYP.sport === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <div id="pe"></div><button class="btn w" id="go" style="margin-top:14px;min-height:52px">Post</button><div id="prog" hidden><div class="bar"><b id="pb"></b></div><p class="mu" id="pm"></p></div></div>
-    <a class="card film-cta" href="#/new"><span class="dot">●</span><span><b>Film a game instead</b><br><span class="mu">Record or upload a full game. Jamoja cuts the highlights and tags your crew.</span></span></a>`;
+`;
   const attEl = V.querySelector('#att'), err = m => { V.querySelector('#pe').innerHTML = m ? `<div class="err">${esc(m)}</div>` : ''; };
   const showAtt = () => {
     if (!att) { attEl.innerHTML = ''; return; }
@@ -2096,7 +2102,7 @@ async function composer() {
 async function drawMine() {
   const [mine, tagged] = await Promise.all([games.mine(ME.id), players.mine(ME.id)]).catch(() => [[], []]);
   const el = document.getElementById('mine'); if (!el) return;
-  el.innerHTML = `${mine.length ? `<h2>Your games</h2>${gameList(mine)}` : ''}${tagged.filter(t => t.game).length ? `<h2>Games you're in</h2><div class="list">${tagged.filter(t => t.game).map(t => `<a href="#/g/${t.game.id}"><span><b>${esc(t.game.title)}</b><br><span class="mu">You: ${esc(t.label)}</span></span><span class="mu">${esc(t.game.played_on || '')}</span></a>`).join('')}</div>` : ''}`;
+  el.innerHTML = `${mine.length ? `<h2>Your games</h2>${gameList(mine)}` : ''}${tagged.filter(t => t.game).length ? `<h2>Games you're in</h2><div class="list">${tagged.filter(t => t.game).map(t => `<a href="#/g/${t.game.id}"><span><b>${esc(t.game.title)}</b><br><span class="mu">You: ${esc(t.label)}</span></span><span class="mu">${t.game.played_on ? esc(new Date(t.game.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : ''}</span></a>`).join('')}</div>` : ''}`;
 }
 
 // ---------------- Sign in / create account (live mode)
@@ -2127,7 +2133,7 @@ async function login() {
       <label class="f" for="pw">Password</label><div class="pwb"><input class="t" id="pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="6" placeholder="${up ? 'At least 6 characters' : 'Your password'}" required><button type="button" id="eye" class="eye" aria-pressed="false" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="sl" d="M4 4l16 16"/></svg></button></div>
       ${up ? `<label class="ck"><input type="checkbox" id="age"> <span>I am 18 or older. The Jamoja beta is adults only for now.</span></label>` : ''}
       ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
-      <button class="btn w" style="margin-top:14px">${up ? 'Create account' : 'Sign in'}</button></form>
+      <button class="btn w" style="margin-top:14px">${up ? 'Create account' : 'Sign in'}</button>${up ? `<p class="mu" style="font-size:13px;margin:8px 0 0">By creating an account you agree to the <a href="../legal/" target="_blank" rel="noopener">Privacy and Terms</a>.</p>` : ''}</form>
       <p style="margin-top:16px" class="mu">${up ? 'Already have an account?' : 'New to Jamoja?'} <a href="#" id="sw">${up ? 'Sign in' : 'Create one'}</a>${up ? '' : ` · <a href="#/login?mode=forgot">Forgot password?</a>`}</p>`;
     document.getElementById('em').value = keep.em; document.getElementById('pw').value = keep.pw; const ag = document.getElementById('age'); if (ag) ag.checked = keep.age;
     document.getElementById('sw').onclick = e => { e.preventDefault(); up = !up; draw(); };
@@ -2276,21 +2282,31 @@ async function newGame() {
   const srcs = [];
   const recParts = new Set();
   const saved = await R.savedParts();
-  V.innerHTML = `${inAppCard()}<h1>${existing ? 'Film or add clips' : 'New game'}</h1>
-    ${existing ? `<p class="mu">Adding to <b>${esc(existing.title)}</b></p>` : `<div class="card"><label class="f" for="gt" style="margin-top:0">Game name</label><input class="t" id="gt" value="Saturday Run">
+  const runMode = !existing && !!qs().get('run'); // "+ Post a run": schedule a meetup. Otherwise this page is for getting highlights.
+  const details = `<label class="f" for="gt" style="margin-top:0">Game name</label><input class="t" id="gt" value="${runMode ? 'Saturday Run' : 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}">
       <label class="f" for="gs">Sport</label><select class="t" id="gs">${SPORTS.map(s => `<option ${MYP.sport === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <label class="f" for="gp">Where</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input class="t" id="gp" value="${esc(qs().get('place') || '')}" placeholder="Court or field, city" style="flex:1"><button class="btn s g" id="gloc" type="button" aria-label="Use my location">${ic('pin')} Here</button></div>
+      <label class="f" for="gp">Where</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input class="t" id="gp" value="${esc(qs().get('place') || '')}" placeholder="Court or field, city" style="flex:1"><button class="btn s g" id="gloc" type="button" aria-label="Use my location">${ic('pin')} Here</button></div>`;
+  const addCard = `<div class="card" id="upcard"><b>${existing ? 'Add your game' : 'Upload your game'}</b><p class="mu" style="margin:4px 0 12px">Upload a full game from your camera roll. You'll tap the rim once and Jamoja finds every bucket. Only the clips upload; the full video stays on your phone.</p>
+      <label class="btn w" for="fi" style="min-height:56px;font-size:18px">Upload a game</label><input id="fi" type="file" accept="video/*" multiple hidden>
+      ${R.supported() ? `<button class="btn w g" id="film" style="margin-top:8px">● Film in Jamoja</button><p class="mu" style="margin:6px 0 0;font-size:13px">Filming here? Tap BUCKET after each big play and the clips cut themselves.</p>` : ''}</div>`;
+  V.innerHTML = `${inAppCard()}<h1>${existing ? 'Film or add clips' : runMode ? 'Post a run' : 'Get your highlights'}</h1>
+    ${existing ? `<p class="mu">Adding to <b>${esc(existing.title)}</b></p>` : runMode ? `<div class="card">${details}
       <label class="f" for="gw">When</label><input class="t" id="gw" type="datetime-local" value="${nextHour()}">
       <label class="f" for="gn">Notes (optional)</label><input class="t" id="gn" maxlength="300" placeholder="Full court. Bring a dark and a light shirt.">
-      <button class="btn w" id="sv" style="margin-top:14px;min-height:52px">Post this run</button><p class="mu" style="margin:6px 0 0;font-size:13px">It shows on everyone's Home under Runs so your crew can meet you. When you get there, open it to go live or film.</p></div>`}
+      <button class="btn w" id="sv" style="margin-top:14px;min-height:52px">Post this run</button><p class="mu" style="margin:6px 0 0;font-size:13px">It shows on everyone's Home under Runs so your crew can meet you. When you get there, open it to go live or film.</p></div>` : ''}
     ${saved.length ? `<div class="card" style="border-color:var(--o)" id="recov"><b>Your recording is saved</b><p class="mu" style="margin:4px 0 10px">${saved.length} part${saved.length > 1 ? 's' : ''} (${mmss(saved.reduce((a, p) => a + p.dur, 0))}) saved on this phone, with ${(n => n + (n === 1 ? ' play' : ' plays'))(saved.reduce((a, p) => a + p.marks.length, 0))} marked.</p><div class="row"><button class="btn s" id="rcv">Use it</button><button class="btn s g" id="rdel">Delete it</button></div></div>` : ''}
-    <div class="card"><b>Add your game</b><p class="mu" style="margin:4px 0 12px">Film right here and tap BUCKET after big plays, or upload clips you already shot.</p>
-      ${R.supported() ? `<button class="btn w" id="film" style="min-height:56px;font-size:18px">● Film in Jamoja</button>` : ''}
-      <label class="btn w g" for="fi" style="margin-top:8px">Upload videos</label><input id="fi" type="file" accept="video/*" multiple hidden></div>
-    <div id="eng" class="mu"></div><div id="tip"></div><div id="srcs"></div>
-    <div id="go" hidden><button class="btn w" id="mk" style="min-height:56px;font-size:18px">Make highlights</button><div id="prog" hidden><div class="bar"><b id="pb"></b></div><p class="mu" id="pt"></p></div></div>`;
+    ${runMode ? '' : addCard}
+    <div id="eng" class="mu"></div><div id="tip"></div><div id="srcs"></div>${runMode ? '' : `<label class="btn s g" for="fi" id="addmore" hidden style="margin:0 0 12px">+ Add another video</label>`}
+    ${existing || runMode ? '' : `<div class="card" id="gdet" hidden><b>Game details</b><p class="mu" style="margin:4px 0 8px;font-size:13px">Optional. You can change these later.</p>${details}</div>`}
+    <div id="go" class="gostick" hidden><button class="btn w" id="mk" style="min-height:56px;font-size:18px">Make highlights</button><div id="prog" hidden><div class="bar"><b id="pb"></b></div><p class="mu" id="pt"></p></div></div>`;
+  const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  // A filmed or uploaded game is not a meetup: it has a played date and no start time, so it never shows as an upcoming run.
+  const playedOn = () => { const f = srcs.find(x => x.file && x.file.lastModified); const d = f ? new Date(f.file.lastModified) : new Date(); return (isNaN(d) || d > new Date() ? new Date() : d).toISOString().slice(0, 10); };
   const eng = document.getElementById('eng');
-  const showGo = () => { const g = document.getElementById('go'); if (g) g.hidden = !srcs.some(s => s.moments.some(m => m.on)); };
+  const ready = s => !(s.dur > 60 && !s.rimDone && !s.skipRim && !s.moments.some(m => m.src === 'tap'));
+  const showGo = () => { const g = document.getElementById('go'); const d = document.getElementById('gdet'); if (d) d.hidden = !srcs.length;
+    const up = document.getElementById('upcard'); if (up) up.hidden = !!srcs.length; const more = document.getElementById('addmore'); if (more) more.hidden = !srcs.length;
+    const mkb = document.getElementById('mk'); const nOn = srcs.reduce((a, s) => a + s.moments.filter(m => m.on).length, 0); if (mkb && !mkb.disabled) mkb.textContent = nOn ? `Make ${nOn} highlight${nOn > 1 ? 's' : ''}` : 'Make highlights'; if (g) g.hidden = !(srcs.length && srcs.every(ready) && srcs.some(s => s.moments.some(m => m.on))); };
 
   async function addSource(file, extra) {
     const card = document.createElement('div'); card.className = 'card';
@@ -2301,7 +2317,7 @@ async function newGame() {
       const s = await E.analyze(file); if (!card.isConnected) return; eng.textContent = '';
       s.url = URL.createObjectURL(file);
       if (!s.dur && extra && extra.dur) s.dur = extra.dur;
-      const auto = s.moments.map(m => ({ ...m, on: true, src: 'crowd' }));
+      const auto = s.moments.map(m => ({ ...m, on: !(s.dur > 60), src: 'crowd' })); // long games: rough crowd picks start unchecked; the rim scan is the real path
       if (extra && extra.marks && extra.marks.length) {
         // BUCKET taps win: each tap keeps the 8 seconds before it and 2 after.
         s.moments = extra.marks.map(t => ({ start: Math.max(0, t - 8), end: Math.min(s.dur || t + 2, t + 2), on: true, src: 'tap' }));
@@ -2310,7 +2326,8 @@ async function newGame() {
       } else s.moments = auto;
       s.quiet = s.hasAudio && auto.length > 0 && Math.max(...s.moments.filter(m => m.src === 'crowd').map(m => m.lift || 0)) < 5;
       if (extra && extra.id) s.partId = extra.id;
-      srcs.push(s); drawSrc(card, s); tips(s);
+      srcs.push(s); drawSrc(card, s); tips(s); showGo(); setTimeout(() => { const c = card.querySelector('.rimcta') || card; c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+      if (!existing && !runMode && srcs.length === 1) { const gt = document.getElementById('gt'); if (gt && /^Run [A-Z][a-z]{2} \d+$/.test(gt.value)) gt.value = 'Run ' + new Date(playedOn() + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
     } catch (err) { console.error(err); if (!card.isConnected) return; eng.textContent = ''; card.innerHTML = `<b>${esc(file.name)}</b><div class="err">Could not read this video. Try a different clip.</div>`; }
     showGo();
   }
@@ -2322,17 +2339,21 @@ async function newGame() {
     }
   }
   function drawSrc(card, s) {
-    const n = s.moments.length, taps = s.moments.filter(m => m.src === 'tap').length;
-    const msg = taps ? `${taps} play${taps > 1 ? 's' : ''} from your BUCKET taps.${n > taps ? ' Crowd-noise moments are listed too, unchecked.' : ''}`
+    const n = s.moments.length, taps = s.moments.filter(m => m.src === 'tap').length, rims = s.moments.filter(m => m.src === 'rim').length;
+    const gate = s.dur > 60 && !s.rimDone && !s.skipRim && !taps; // long upload, not scanned yet: the rim tap is the main path
+    const msg = rims ? `Found ${rims} bucket${rims > 1 ? 's' : ''} at the rim. Uncheck warmups or anything you don't want.`
+      : taps ? `${taps} play${taps > 1 ? 's' : ''} from your BUCKET taps.${n > taps ? ' Crowd-noise moments are listed too, unchecked.' : ''}`
       : n ? (s.quiet ? `Not much crowd noise in this clip, so these picks are rough. Check them with Preview, or scrub to a play and add it.` : `Found ${n} big moment${n > 1 ? 's' : ''}. Uncheck any you don't want.`)
       : s.hasAudio ? 'No big moments found. Scrub to a play and add it below.' : 'This clip has no sound. Scrub to a play and add it below.';
+    const momList = `<div class="moms">${s.moments.map((m, i) => `<div class="mom"><input type="checkbox" data-i="${i}" ${m.on ? 'checked' : ''} aria-label="Use moment ${i + 1}"><span><span class="tm">${mmss(m.start)} to ${mmss(m.end)}</span>${m.src === 'rim' ? ' <span class="chip ok" style="padding:2px 8px;font-size:12px">bucket</span>' : ''}${m.src === 'tap' ? ' <span class="chip" style="padding:2px 8px;font-size:12px">tap</span>' : ''}<br><button class="btn s g" data-pv="${i}" type="button">Preview</button></span><span class="row"><button class="btn s g" data-sh="${i}" data-d="-2" type="button" aria-label="Earlier">−2s</button><button class="btn s g" data-sh="${i}" data-d="2" type="button" aria-label="Later">+2s</button></span></div>`).join('')}</div>
+      <button class="btn s g" data-add type="button" style="margin-top:10px">+ Add a play at the current spot</button>`;
     card.innerHTML = `<div class="row" style="justify-content:space-between"><b>${esc(s.file.name)}</b><span class="mu">${mmss(s.dur)} <button class="lnkb" data-rmsrc type="button">Remove</button></span></div>
       <video class="pv" src="${s.url}" playsinline controls preload="metadata"></video>
-      <p class="mu" style="margin:0 0 4px">${msg}</p>
-      <div class="moms">${s.moments.map((m, i) => `<div class="mom"><input type="checkbox" data-i="${i}" ${m.on ? 'checked' : ''} aria-label="Use moment ${i + 1}"><span><span class="tm">${mmss(m.start)} to ${mmss(m.end)}</span>${m.src === 'rim' ? ' <span class="chip ok" style="padding:2px 8px;font-size:12px">bucket</span>' : ''}${m.src === 'tap' ? ' <span class="chip" style="padding:2px 8px;font-size:12px">tap</span>' : ''}<br><button class="btn s g" data-pv="${i}" type="button">Preview</button></span><span class="row"><button class="btn s g" data-sh="${i}" data-d="-2" type="button" aria-label="Earlier">−2s</button><button class="btn s g" data-sh="${i}" data-d="2" type="button" aria-label="Later">+2s</button></span></div>`).join('')}</div>
-      <button class="btn s g" data-add type="button" style="margin-top:10px">+ Add a play at the current spot</button>
-      ${s.dur > 60 && !s.rimDone ? `<div class="rimcta"><b>${ic('target')} Find every bucket</b><p class="mu" style="margin:4px 0 8px">Best for full games. Pause the video where you can see the hoop, tap the button, then tap the rim. Jamoja watches the net and marks every make.</p><button class="btn w" data-rim type="button">Tap the rim</button></div>` : ''}
-      <div class="rimscan" hidden><div class="rimhost"></div><div class="bar"><b class="rsb"></b></div><p class="mu rst">Watching the net…</p></div>`;
+      <div class="rimscan" hidden><div class="rimhost"></div><div class="bar"><b class="rsb"></b></div><p class="mu rst">Watching the net…</p></div>
+      ${gate ? `<div class="rimcta"><b>${ic('target')} Next: tap the rim</b><p class="mu" style="margin:4px 0 8px">Scrub to a frame where you can see the hoop, tap the button, then tap the rim. Jamoja watches the net and marks every make.</p><button class="btn w" data-rim type="button">Tap the rim</button>
+        <button class="lnkb" data-skiprim type="button" style="display:block;margin:10px auto 0;min-height:44px">Skip, pick plays myself</button></div>`
+      : `<p class="mu" style="margin:0 0 4px">${msg}</p>${momList}
+      ${s.dur > 60 && !s.rimDone ? `<button class="btn s g" data-rim type="button" style="margin-top:10px">${ic('target')} Find every bucket: tap the rim</button>` : ''}`}`;
     const vid = card.querySelector('video');
     let stopAt = 0; vid.ontimeupdate = () => { if (stopAt && vid.currentTime >= stopAt) { vid.pause(); stopAt = 0; } };
     card.onclick = ev => {
@@ -2343,6 +2364,7 @@ async function newGame() {
         card.remove(); showGo(); toast('Video removed.'); return;
       }
       if (ev.target.closest('[data-rim]')) { pickRim(card, s, vid); return; }
+      if (ev.target.closest('[data-skiprim]')) { s.skipRim = true; for (const m of s.moments) if (m.src === 'crowd') m.on = !s.quiet; drawSrc(card, s); showGo(); return; }
       const b = ev.target.closest('[data-pv],[data-sh],[data-add]'); if (!b) return;
       if (b.dataset.pv) { const m = s.moments[+b.dataset.pv]; vid.currentTime = m.start; stopAt = m.end; vid.play().catch(() => {}); }
       else if (b.dataset.sh) { const m = s.moments[+b.dataset.sh], d = +b.dataset.d; const len = m.end - m.start; m.start = Math.max(0, Math.min(Math.max(0, (s.dur || m.end) - len), m.start + d)); m.end = m.start + len; drawSrc(card, s); }
@@ -2360,18 +2382,19 @@ async function newGame() {
     vid.after(wrap); vid.hidden = true; wrap.scrollIntoView({ block: 'center' });
     ov.onclick = async e => {
       const r = ov.getBoundingClientRect(); const rim = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-      wrap.remove(); vid.hidden = false;
+      wrap.remove(); vid.hidden = true; // during the scan the scan view replaces the video, so two near-identical frames don't stack
       const cta = card.querySelector('.rimcta'); if (cta) cta.hidden = true;
-      const box = card.querySelector('.rimscan'); box.hidden = false;
+      const box = card.querySelector('.rimscan'); box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'center' });
       try {
         const hits = await scanRim(s.url, rim, s.dur, (p, n) => { box.querySelector('.rsb').style.width = (p * 100) + '%'; box.querySelector('.rst').textContent = `Watching the net… ${Math.round(p * 100)}% · ${n} bucket${n === 1 ? '' : 's'} so far. Keep this screen open.`; }, box.querySelector('.rimhost'));
         s.rimDone = true; track('rim_scan', { found: hits.length, dur: Math.round(s.dur || 0) });
-        if (!hits.length) { box.querySelector('.rst').textContent = 'No makes found at that rim. Try tapping the rim again on a clearer frame, or add plays by hand.'; s.rimDone = false; return; }
+        vid.hidden = false;
+        if (!hits.length) { box.querySelector('.rst').textContent = 'No makes found at that rim. Try tapping the rim again on a clearer frame, or skip and pick plays yourself.'; s.rimDone = false; const c2 = card.querySelector('.rimcta'); if (c2) c2.hidden = false; return; }
         for (const m of s.moments) m.on = false;
         s.moments = [...hits.map(t => ({ start: Math.max(0, t - 6), end: Math.min(s.dur || t + 1.5, t + 1.5), on: true, src: 'rim' })), ...s.moments.filter(m => hits.every(t => Math.abs(m.start - (t - 6)) > 5))].sort((a, b2) => a.start - b2.start);
         drawSrc(card, s); showGo();
-        toast(`Found ${hits.length} bucket${hits.length > 1 ? 's' : ''}. Uncheck warmups or anything you don't want.`);
-      } catch (err) { box.querySelector('.rst').textContent = 'Could not scan this video: ' + (err.message || err); }
+        toast(`Found ${hits.length} bucket${hits.length > 1 ? 's' : ''}.`); const g2 = document.getElementById('go'); if (g2) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      } catch (err) { vid.hidden = false; box.querySelector('.rst').textContent = 'Could not scan this video: ' + (err.message || err); }
     };
   }
   async function useParts(parts) {
@@ -2408,7 +2431,7 @@ async function newGame() {
   function autoMake() {
     if (!srcs.some(s => s.moments.some(m => m.on))) { toast('No plays found in that recording. Scrub to a play and add it.'); return; }
     if (!document.getElementById('go')) return;
-    if (!existing && !document.getElementById('gt').value.trim()) document.getElementById('gt').value = 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const gt0 = document.getElementById('gt'); if (!existing && gt0 && !gt0.value.trim()) gt0.value = 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const n = srcs.reduce((a, s) => a + s.moments.filter(m => m.on).length, 0);
     const go2 = document.getElementById('go'); if (!go2) return; go2.insertAdjacentHTML('afterbegin', `<div class="card" style="border-color:var(--o)"><b>Making ${n} highlight${n > 1 ? 's' : ''} for you</b><p class="mu" style="margin:4px 0 0">Keep this screen open. You can delete any clip you don't like on the game page.</p></div>`);
     go2.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2417,7 +2440,7 @@ async function newGame() {
   if (qs().get('auto') && saved.length && !existing) { document.getElementById('recov') && document.getElementById('recov').remove(); await useParts(saved); autoMake(); }
   const rdel = document.getElementById('rdel');
   if (rdel) rdel.onclick = async () => { if (!confirmIn(rdel)) return; await R.clearParts(saved.map(p => p.id)); document.getElementById('recov').remove(); toast('Recording deleted.'); };
-  document.getElementById('fi').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; for (const f of files) await addSource(f); };
+  const fiEl = document.getElementById('fi'); if (fiEl) fiEl.onchange = async e => { const files = [...e.target.files]; e.target.value = ''; for (const f of files) await addSource(f); };
   if (window.PENDING_FILE) { const pf = window.PENDING_FILE; window.PENDING_FILE = null; await addSource(pf); const c = document.querySelector('[data-rim]'); if (c) c.scrollIntoView({ block: 'center' }); }
   if (window.PENDING_SRC && existing) { const pend = window.PENDING_SRC; window.PENDING_SRC = null; for (const p of pend) await addSource(new File([p.blob], p.name, { type: p.type }), p); autoMake(); }
 
@@ -2431,9 +2454,8 @@ async function newGame() {
     try {
       let game = existing || madeGame;
       if (!game) {
-        const title = document.getElementById('gt').value.trim() || 'Saturday Run';
-        const w = document.getElementById('gw').value; const at = w ? new Date(w) : new Date();
-        game = await games.create({ owner_id: ME.id, title, sport: document.getElementById('gs').value, place: document.getElementById('gp').value.trim(), ...(SPOT_LL || {}), played_on: at.toISOString().slice(0, 10), starts_at: at.toISOString(), notes: document.getElementById('gn').value.trim() || null }); madeGame = game;
+        const title = val('gt') || 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        game = await games.create({ owner_id: ME.id, title, sport: val('gs') || (MYP && MYP.sport) || 'Basketball', place: val('gp'), ...(SPOT_LL || {}), played_on: playedOn(), starts_at: null, notes: null }); madeGame = game;
       }
       const already = existing ? (await highlights.list(game.id)).length : 0;
       for (let k = 0; k < jobs.length; k++) {
@@ -2452,6 +2474,7 @@ async function newGame() {
       for (const s of srcs) { await E.close(s); URL.revokeObjectURL(s.url); }
       await R.clearParts([...recParts]);
       busy = false; R.keepAwake(false);
+      try { localStorage.setItem('jm.made', '1'); } catch (e) { /* private */ }
       toast(`${jobs.length} highlight${jobs.length > 1 ? 's' : ''} ready.`);
       go('#/g/' + game.id + '?review=1');
     } catch (err) {
@@ -2490,21 +2513,20 @@ async function gamePage(id) {
       ${navigator.share ? `<button class="btn g w" id="sh" style="margin-top:8px">Send to the group chat</button>` : ''}</div>`;
   const [rbox, lbox] = await Promise.all([runBox(g, own), liveBox(g)]); const nbox = ''; // "Next up" line removed (not needed at pickup)
   V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(new Date(g.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${rbox}${hs.length ? '' : nbox + lbox}
-    ${hs.length ? `<div class="row" style="gap:8px;margin:14px 0 0;flex-wrap:nowrap"><button class="btn g" id="tape" style="flex:1">▶ Watch the run (${hs.length})</button>${mineN ? `<button class="btn" id="tapeme" style="flex:1">▶ Just mine (${mineN})</button>` : ''}</div>` : ''}
+    ${hs.length ? `<div class="row" style="gap:8px;margin:14px 0 0;flex-wrap:nowrap"><button class="btn g" id="tape" style="flex:1">▶ Watch (${hs.length})</button>${mineN ? `<button class="btn g" id="tapeme" style="flex:1">▶ Just mine (${mineN})</button>` : ''}</div>` : ''}
     ${hs.length && ME ? `<button class="btn w" id="rvgo" style="margin:14px 0 4px">⚡ Review plays (${hs.length})</button><p class="mu" style="margin:0 0 8px;font-size:13px">Swipe through. Fix the play type, tap "That's me" on yours. Right guesses take one tap.</p>` : ''}
+    ${hs.length ? shareCard + runReport(g, ps, hs) : ''}
     <h2>Highlights</h2>${warm && own ? `<p class="mu" style="margin-top:-6px">${warm} warmup clip${warm > 1 ? 's' : ''} left out of the game.</p>` : ''}
     ${hs.length ? `<div class="grid">${hs.map(h => `<div class="hl"><video data-hid="${h.id}" data-src="${esc(storage.url(h.path))}" poster="${esc(storage.url(h.poster))}" controls playsinline preload="none"></video><div class="b"><b>${esc(h.play_type || h.label)}</b><span class="mu">${h.player_id ? esc(pname(h.player_id)) : own ? 'Who is this?' : ''}${h.views ? ' · ' + views(h.views) : ''}</span>
-      ${own ? `<select data-hp="${h.id}" aria-label="Player in ${esc(h.label)}"><option value="">Who is this?</option>${ps.map(p => `<option value="${p.id}" ${h.player_id === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
-      <select data-pt="${h.id}" aria-label="Play type for ${esc(h.label)}"><option value="">What was the play?</option>${[...playsFor(g.sport), 'Warmup'].map(t => `<option ${h.play_type === t ? 'selected' : ''}>${esc(t === 'Warmup' ? 'Warmup (hide it)' : t)}</option>`.replace('>Warmup (hide it)<', ' value="Warmup">Warmup (hide it)<')).join('')}</select>` : ''}
-      <div class="row" style="margin-top:6px">${LOCAL ? `<button class="btn s g" data-s1="${h.id}" style="flex:1">${canFiles ? 'Send' : 'Save'}</button>` : ''}${own ? `<button class="btn s g" data-hd="${h.id}" style="flex:1">Delete</button>` : ''}</div></div></div>`).join('')}</div>` : `<p class="mu">No highlights yet.</p>`}
+      <div class="row" style="margin-top:6px">${LOCAL ? `<button class="btn s g" data-s1="${h.id}" style="flex:1">${canFiles ? 'Send' : 'Save'}</button>` : ''}</div></div></div>`).join('')}</div>${own ? `<p class="mu" style="font-size:13px;margin:8px 0 0">To tag players, fix a play type or delete a clip, use Review plays above.</p>` : ''}` : `<p class="mu">No highlights yet.</p>`}
     ${own && qs().get('fresh') ? `<div class="card" style="border-color:var(--o)"><b>${LOCAL ? 'Next: tag your crew, then send the clips.' : 'Next: tag your crew, then send the link.'}</b><p class="mu" style="margin:4px 0 0">Add each player below, then pick who is in each highlight and what the play was. Tagged plays get shared way more.</p></div>` : ''}
-    ${shareCard}
+    ${hs.length ? '' : shareCard}
     <h2>Players</h2>
     <div class="row" id="pl">${ps.map(p => `<span class="chip ${p.user_id ? 'ok' : ''}">${esc(p.label)}${p.user && !LOCAL ? ` · <a href="#/u/${esc(p.user.handle)}">@${esc(p.user.handle)}</a>` : p.user_id ? ' · you' : ''}${own && !p.user_id ? `<button data-rm="${p.id}" aria-label="Remove ${esc(p.label)}">×</button>` : ''}</span>`).join('') || '<span class="mu">No players tagged yet.</span>'}</div>
     ${own ? `<form id="af" class="row" style="margin-top:10px"><input class="t" id="an" placeholder="Name or shirt, like Jay or white shirt" style="flex:1"><button class="btn s">Add</button></form>` : ''}
     ${!myClaim && ps.some(p => !p.user_id) ? `<div class="card" style="margin-top:12px"><b>${LOCAL ? 'Which one is you?' : 'Are you in this game?'}</b><p class="mu" style="margin:4px 0 10px">Tap your name to put these plays on your profile.</p><div class="row">${ps.filter(p => !p.user_id).map(p => `<button class="btn s" data-claim="${p.id}">I'm ${esc(p.label)}</button>`).join('')}</div></div>` : ''}
     ${myClaim ? `<p class="mu" style="margin-top:10px">You are <b>${esc(myClaim.label)}</b> in this game. <button class="btn s g" data-release="${myClaim.id}">Not me</button></p>` : ''}
-    ${runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${autoSpotCard(hs, own)}${hs.length ? nbox + lbox : ''}
+    ${hs.length ? '' : runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${autoSpotCard(hs, own)}${hs.length ? nbox + lbox : ''}
     ${own ? `<div class="row" style="margin-top:16px"><a class="btn g" href="#/new?game=${id}">+ Upload or record clips</a><button class="btn g" id="dg">Delete game</button></div>` : ''}
     ${LOCAL || ME ? '' : `<p class="foot">Want highlights from your games? <a href="#/login?mode=up">Create a free Jamoja account</a></p>`}`;
   const fileFor = async h => { const b = await storage.blob(h.path); return new File([b], `${g.title.replace(/[^\w]+/g, '-')}-${h.label.replace(/\s+/g, '-')}.mp4`, { type: 'video/mp4' }); };
@@ -2612,7 +2634,7 @@ async function profilePage(handle) {
       <div class="pc-top"><span class="pc-chip">${SPORT_ICON[p.sport] || '⭐'} ${esc(p.sport || 'Athlete')}</span>${p.level ? `<span class="pc-chip lvl">${esc(LV[p.level] || p.level)}</span>` : ''}<span class="pc-brand">JAM<i></i>JA</span></div>
       <div class="pc-main">${avatar(p, 104)}<div class="pc-id"><div class="pc-name">${esc(p.name)}</div><div class="pc-sub">@${esc(p.handle)}</div><div class="pc-pos">${[p.position, p.city].filter(Boolean).map(esc).join(' · ')}</div>${home ? `<a class="pc-home" href="${courtUrl(home)}">📍 Home court: <b>${esc(home)}</b></a>` : ''}${crown ? `<div class="pc-crown">👑 King of the Court</div>` : ''}</div></div>
       ${p.bio ? `<div class="pc-bio">${nl(p.bio)}</div>` : me ? `<a class="pc-bio mu" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">+ Add a bio so scouts and teammates know your game</a>` : ''}
-      <div class="pc-stats"><div><b>${plays}</b><span>Plays</span></div><div><b>${totalViews}</b><span>Views</span></div><div><b>${fireTotal}</b><span>${ic('flame')}</span></div><a href="#/u/${esc(p.handle)}/followers"><b>${cnt.followers}</b><span>Followers</span></a><a href="#/u/${esc(p.handle)}/following"><b>${cnt.following}</b><span>Following</span></a></div>
+      <div class="pc-stats"><div><b>${plays}</b><span>${plays === 1 ? 'Play' : 'Plays'}</span></div><div><b>${totalViews}</b><span>Views</span></div><div><b>${fireTotal}</b><span>${ic('flame')}</span></div><a href="#/u/${esc(p.handle)}/followers"><b>${cnt.followers}</b><span>Followers</span></a><a href="#/u/${esc(p.handle)}/following"><b>${cnt.following}</b><span>Following</span></a></div>
     </div>
     <div class="ph-btns">${me ? `<a class="btn s" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">Edit card</a>` : LOCAL ? '' : `<button class="btn s ${following ? 'g' : ''}" data-follow="${p.id}">${following ? 'Following' : 'Follow'}</button><a class="btn s g" href="#/dm/${encodeURIComponent(p.handle)}">Message</a><a class="btn s g" href="#/drills?vs=${encodeURIComponent(p.handle)}">Challenge</a>`}${LOCAL ? '' : `<button class="btn s g" id="cp">Share</button>`}${me && !LOCAL ? `<a class="btn s g sq" href="#/people" aria-label="Find people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></svg></a>` : ''}</div>
     ${me && !LOCAL ? `<a class="scout" href="#/viewers"><span class="sc-n">${pv.length}</span><span><b>Who's watching</b><br><span class="mu">profile view${pv.length === 1 ? '' : 's'} in the last 30 days · see who →</span></span></a>` : ''}
@@ -2671,7 +2693,7 @@ async function profilePage(handle) {
     const h = hs.find(x => x.id === b2.dataset.play); if (!h) return;
     openViewer({ video: storage.url(h.path), poster: storage.url(h.poster), hid: h.id, cap: `<b>${esc(h.play_type || h.label)}</b> <a href="#/g/${h.game_id}">${esc(h.game ? h.game.title : 'Open the game')} →</a>` });
   };
-  show('posts');
+  show(!mine.length && hs.length ? 'plays' : 'posts');
   countViews(V); bindFollow(V, fol);
   profileStoryRing(p);
   const cp = document.getElementById('cp'); if (cp) cp.onclick = async () => { if (navigator.share) { navigator.share({ title: p.name + ' on Jamoja', text: `Check out ${p.name} on Jamoja`, url: link }).catch(() => {}); return; } try { await navigator.clipboard.writeText(link); toast('Profile link copied.'); } catch (e) { toast(link); } };
