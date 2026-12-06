@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261206g';
-import * as R from './rec.js?v=20261206g';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206g';
-import { PRO_LINK } from './config.js?v=20261206g';
+import * as E from './engine.js?v=20261206h';
+import * as R from './rec.js?v=20261206h';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206h';
+import { PRO_LINK } from './config.js?v=20261206h';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206g';
+const APP_V = '20261206h';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -83,13 +83,17 @@ function watermark(who, play) {
 // ---------- Burned into every highlight: the score (when it was kept while filming) and the clip mark.
 // Free: the Jamoja mark. Pro: no mark, or the person's own logo. Sized for the 540px short side the engine cuts to.
 const pngOf = c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/png'));
-async function jmMark() {
+async function jmMark() { // the header logo: JAM, the orange play ball for the O, JA
   try { await document.fonts.load('40px "Bebas Neue"'); } catch (e) { /* fallback font */ }
-  const c = document.createElement('canvas'), x = c.getContext('2d'), F = '30px "Bebas Neue", Impact, sans-serif';
-  x.font = F; const tw = Math.ceil(x.measureText('JAMOJA').width); c.width = tw + 46; c.height = 34; x.font = F;
-  x.fillStyle = 'rgba(255,90,31,.92)'; x.beginPath(); x.arc(15, 17, 14, 0, 7); x.fill();
-  x.fillStyle = '#0a0a0b'; x.beginPath(); x.moveTo(11, 10); x.lineTo(11, 24); x.lineTo(22, 17); x.fill();
-  x.textBaseline = 'middle'; x.fillStyle = 'rgba(0,0,0,.45)'; x.fillText('JAMOJA', 37, 19); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillText('JAMOJA', 36, 18);
+  const c = document.createElement('canvas'), x = c.getContext('2d'), F = '36px "Bebas Neue", Impact, sans-serif', D = 27, G = 2;
+  x.font = F; const w1 = Math.ceil(x.measureText('JAM').width), w2 = Math.ceil(x.measureText('JA').width);
+  c.width = w1 + G + D + G + w2 + 4; c.height = 40; x.font = F; x.textBaseline = 'alphabetic';
+  const base = 33, txt = (t, px) => { x.fillStyle = 'rgba(0,0,0,.5)'; x.fillText(t, px + 1.5, base + 1.5); const g = x.createLinearGradient(0, 8, 0, base); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#c9c9ce'); x.fillStyle = g; x.fillText(t, px, base); };
+  txt('JAM', 1); const cx = 1 + w1 + G + D / 2, cy = base - 13;
+  x.fillStyle = 'rgba(0,0,0,.4)'; x.beginPath(); x.arc(cx + 1.5, cy + 1.5, D / 2, 0, 7); x.fill();
+  x.fillStyle = '#ff5a1f'; x.beginPath(); x.arc(cx, cy, D / 2, 0, 7); x.fill();
+  x.fillStyle = '#0a0a0b'; x.beginPath(); x.moveTo(cx - 3.5, cy - 6.5); x.lineTo(cx - 3.5, cy + 6.5); x.lineTo(cx + 7, cy); x.fill();
+  txt('JA', 1 + w1 + G + D + G);
   return pngOf(c);
 }
 async function logoMark(path) {
@@ -1517,7 +1521,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206g');
+    const S = await import('./spot.js?v=20261206h');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1543,7 +1547,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206g');
+  const S = await import('./spot.js?v=20261206h');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
