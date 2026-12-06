@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261206h';
-import * as R from './rec.js?v=20261206h';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206h';
-import { PRO_LINK } from './config.js?v=20261206h';
+import * as E from './engine.js?v=20261206i';
+import * as R from './rec.js?v=20261206i';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206i';
+import { PRO_LINK } from './config.js?v=20261206i';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206h';
+const APP_V = '20261206i';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -62,6 +62,7 @@ function inAppCard() {
 let RECOVERY = /type=recovery/.test(location.hash);
 const LINK_ERR = /error_description=([^&]+)/.exec(location.hash);
 // Count a view once per clip per visit, after 2 seconds of play.
+function countOne(id) { const k = 'jm.v.' + id; let seen = 0; try { seen = +localStorage.getItem(k) || 0; } catch (e) { /* private mode */ } if (Date.now() - seen < 864e5) return; try { localStorage.setItem(k, String(Date.now())); } catch (e) { /* private mode */ } highlights.view(id).catch(() => {}); }
 function countViews(root) {
   root.querySelectorAll('video[data-hid]').forEach(v => {
     let t = null;
@@ -534,6 +535,7 @@ async function viewersPage() {
 // ---------------- Notifications
 // Line icons (24px grid, stroke = currentColor), so the UI does not depend on emoji.
 const IC = {
+  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
   h2h: '<path d="M6 9.2a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM18 9.2a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM2 20.5c0-4.6 1.7-8 4.6-8.6M22 20.5c0-4.6-1.7-8-4.6-8.6M13.4 6.5 11 12h3l-2.4 5.5"/>',
   pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   cam: '<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/>',
@@ -815,7 +817,9 @@ async function liveBox(g) {
   await storage.prep(ss.map(x => x.user && x.user.avatar).filter(Boolean));
   const mins = x => Math.max(1, Math.round((new Date(x.last) - new Date(x.first)) / 60000));
   const onAir = ss.some(x => x.isLive);
-  const day = ME ? `<div class="gameday"><b class="gd-t">Game day</b>
+  const upcoming = g.starts_at && new Date(g.starts_at).getTime() > Date.now() - 6 * 3600e3; // a finished game has nothing to go live for
+  if (!upcoming && !ss.length) return '';
+  const day = ME && upcoming ? `<div class="gameday"><b class="gd-t">Game day</b>
       <button class="btn w gd-live" id="golive"><span class="lvdot"></span> Go live${own ? ' + highlights' : ''}</button>
       <p class="mu gd-how">${own ? 'Everyone can watch live. Tap BUCKET after big plays, and when you end, your plays are ready to turn into highlights.' : 'Stream the run so people can watch from anywhere.'}</p>
       ${own ? `<a class="lnkb gd-rec" href="#/new?game=${g.id}">Record only, no live</a>` : ''}</div>` : '';
@@ -981,7 +985,7 @@ function boxScore(ps, hs) {
   return `<div class="card bx"><div class="row" style="justify-content:space-between"><span class="eyebrow">BOX SCORE</span><span class="mu" style="font-size:12px">${Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${esc(t.toLowerCase())}${n > 1 && !/s$/.test(t) ? 's' : ''}`).join(' · ')}</span></div>
     <table><thead><tr><th>Player</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th></tr></thead><tbody>
     ${list.map(r => `<tr class="${r === top && r.p ? 'lead' : ''}${r.p ? '' : ' untag'}"><td>${r === top && r.p ? '🔥 ' : ''}${name(r)}</td><td><b>${r.pts}</b></td><td>${r.fgm}</td><td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td></tr>`).join('')}
-    </tbody></table><p class="mu" style="font-size:12px;margin:8px 0 0">Made from tagged plays. Tag a rebound, dime, steal or block in Review plays and it shows up here. Points count 2 per bucket, 3 per three.</p></div>`;
+    </tbody></table><p class="mu" style="font-size:12px;margin:8px 0 0">Built from tagged plays. Tag who scored in Review plays.</p></div>`;
 }
 // Shot chart: a half court (50 x 47 ft, 10 units per ft, baseline on top). Spots are saved 0..1 so the drawing can change.
 const SHOTS = new Set([...SHOT2, 'Three', 'Miss']);
@@ -1070,7 +1074,7 @@ async function drillsPage() {
   const bl = await battles.mine(ME.id).catch(() => []);
   V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">${LIVE ? 'Live, split screen, right now. Pick a move, they get an invite to join.' : 'Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.'}</span></span><a class="btn s g" href="#/drills">Cancel</a></div>
     <div class="seg2"><a class="${LIVE ? '' : 'on'}" href="#/drills?vs=${encodeURIComponent(vs.handle)}">48 hours</a><a class="${LIVE ? 'on' : ''}" href="#/drills?vs=${encodeURIComponent(vs.handle)}&live=1"><span class="lvdot"></span> Live now</a></div>` : ''}${vs ? `<h1 style="margin-top:4px">${LIVE ? 'Pick a move' : 'Pick a drill'}</h1>` : `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
-    <div class="dr-sum"><div><b>${streak}</b><span>${streak === 1 ? 'day streak' : 'day streak'}</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>`}
+    ${streak || week.length ? `<div class="dr-sum"><div><b>${streak}</b><span>day streak</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>` : ''}`}
     ${vs ? '' : battleList(bl)}
     ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}${vs ? ` · ${LIVE ? 'split screen' : ic('cam') + ' camera scored'}` : ''}</span></span><span class="dr-pb">${vs ? `<span class="dr-act">${LIVE ? '<i class="lvdot"></i>Go live' : 'Challenge'} ›</span>` : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span class="dr-act">Start ›</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
@@ -1515,13 +1519,13 @@ function autoSpotCard(hs, own) {
   const auto = hs.filter(h => h.shot_src === 'auto' && h.shot_feet);
   if (!todo.length && !auto.length) return '';
   if (!todo.length) return `<div class="card as-c"><div><b>${ic('target')} Make spots exact</b><p class="mu" style="margin:2px 0 0;font-size:13px">${auto.length} spot${auto.length > 1 ? 's are' : ' is'} estimated. Tap the 4 corners of the paint once and Jamoja places every shot exactly.</p></div><button class="btn s g" id="ascal">Make exact</button></div>`;
-  return `<div class="card as-c"><div><b>${ic('pin')} Shot chart</b><p class="mu" style="margin:2px 0 0;font-size:13px">${todo.length} shot${todo.length > 1 ? 's' : ''} without a spot. Jamoja can find the rim and the shooter and place them for you (rough zones).${auto.length ? ' Or tap the paint corners once to make the placed ones exact.' : ''}</p></div><div class="as-b"><button class="btn s g" id="asgo">${auto.length ? 'Try again' : 'Find shot spots'}</button>${auto.length ? '<button class="btn s g" id="ascal">Make exact</button>' : ''}</div></div>`;
+  return `<div class="card as-c"><div><b>${ic('pin')} Shot chart</b><p class="mu" style="margin:2px 0 0;font-size:13px">${todo.length} shot${todo.length > 1 ? 's' : ''} without a spot yet.${auto.length ? ' Tap the paint corners once to make them exact.' : ''}</p></div><div class="as-b"><button class="btn s g" id="asgo">${auto.length ? 'Try again' : 'Find shot spots'}</button>${auto.length ? '<button class="btn s g" id="ascal">Make exact</button>' : ''}</div></div>`;
 }
 async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206h');
+    const S = await import('./spot.js?v=20261206i');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1547,7 +1551,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206h');
+  const S = await import('./spot.js?v=20261206i');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1817,22 +1821,22 @@ function reviewShots(d, url, shots, opt) {
   draw();
 }
 // The run's highlight tape: every play back to back, credited to whoever made it.
-function playTape(g, list, ps) {
+function playTape(g, list, ps, start = 0) {
   if (!list.length) return; track('tape_watch', { n: list.length });
-  let i = 0;
+  let i = Math.max(0, Math.min(list.length - 1, start));
   const el = document.createElement('div'); el.className = 'rv tape'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   el.innerHTML = `<div class="rv-top"><b>${esc(g.title)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="rv-vw"><video class="rv-v" playsinline autoplay></video><button class="rv-fs" data-fs aria-label="Full screen">⤢</button></div>
     <div class="tp-cap"></div><div class="tp-bar"></div>
     <div class="rv-nav"><button class="btn g" data-prev>‹</button><button class="btn" data-next>Next ›</button></div>`;
-  const v = el.querySelector('video'), cap = el.querySelector('.tp-cap'), bar = el.querySelector('.tp-bar');
+  const v = el.querySelector('video'), cap = el.querySelector('.tp-cap'), bar = el.querySelector('.tp-bar'); let vt = null;
   const show = () => {
     const h = list[i], p = h.player_id && ps.find(x => x.id === h.player_id);
-    v.src = storage.url(h.path); v.play().catch(() => {});
+    v.src = storage.url(h.path); v.play().catch(() => {}); clearTimeout(vt); vt = setTimeout(() => { if (!v.paused) countOne(h.id); }, 2000);
     cap.innerHTML = `<span class="cap">${esc(h.play_type || 'Play')}</span> <b>${p ? esc(p.label) : 'Unknown player'}</b>${p && p.user_id ? '' : ' <span class="mu">· is this you? Tap Review plays</span>'}`;
     bar.innerHTML = list.map((_, k) => `<i class="${k < i ? 'd' : k === i ? 'on' : ''}"></i>`).join('');
   };
-  const close = () => { v.pause(); el.remove(); document.documentElement.style.overflow = ''; };
+  const close = () => { clearTimeout(vt); v.pause(); el.remove(); document.documentElement.style.overflow = ''; };
   v.onended = () => { if (i < list.length - 1) { i++; show(); } else { cap.innerHTML += ' <span class="mu">· end of the run</span>'; } };
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2599,9 +2603,9 @@ async function newGame() {
   const details = `<label class="f" for="gt" style="margin-top:0">Game name</label><input class="t" id="gt" value="${runMode ? 'Saturday Run' : 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}">
       <label class="f" for="gs">Sport</label><select class="t" id="gs">${SPORTS.map(s => `<option ${MYP.sport === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
       <label class="f" for="gp">Where</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input class="t" id="gp" value="${esc(qs().get('place') || '')}" placeholder="Court or field, city" style="flex:1"><button class="btn s g" id="gloc" type="button" aria-label="Use my location">${ic('pin')} Here</button></div>`;
-  const addCard = `<div class="card" id="upcard"><b>${existing ? 'Add your game' : 'Upload your game'}</b><p class="mu" style="margin:4px 0 12px">Upload a full game from your camera roll. You'll tap the rim once and Jamoja finds every bucket. Only the clips upload; the full video stays on your phone.</p>
+  const addCard = `<div class="card" id="upcard"><b>${existing ? 'Add your game' : 'Upload your game'}</b><p class="mu" style="margin:4px 0 12px">Tap the rim once and Jamoja finds every bucket. Only the clips upload.</p>
       <label class="btn w" for="fi" style="min-height:56px;font-size:18px">Upload a game</label><input id="fi" type="file" accept="video/*" multiple hidden>
-      ${R.supported() ? `<button class="btn w g" id="film" style="margin-top:8px">● Film in Jamoja</button><p class="mu" style="margin:6px 0 0;font-size:13px">Filming here? Tap BUCKET after each big play and the clips cut themselves.</p>` : ''}</div>`;
+      ${R.supported() ? `<button class="btn w g" id="film" style="margin-top:8px">● Film in Jamoja</button><p class="mu" style="margin:6px 0 0;font-size:13px">Tap BUCKET after big plays and the clips cut themselves.</p>` : ''}</div>`;
   V.innerHTML = `${inAppCard()}<h1>${existing ? 'Film or add clips' : runMode ? 'Post a run' : 'Get your highlights'}</h1>
     ${existing ? `<p class="mu">Adding to <b>${esc(existing.title)}</b></p>` : runMode ? `<div class="card">${details}
       <label class="f" for="gw">When</label><input class="t" id="gw" type="datetime-local" value="${nextHour()}">
@@ -2827,19 +2831,19 @@ async function gamePage(id) {
         ${hs.length ? `<button class="btn w" id="sa">${canFiles ? 'Send all ' + hs.length + ' clips' : 'Save all clips'}</button>` : ''}</div>`
     : `<div class="card"><b>Share this game</b><div class="lnk"><input readonly value="${esc(link)}" aria-label="Game link" id="lk"><button class="btn s" id="cp">Copy</button></div>
       ${navigator.share ? `<button class="btn g w" id="sh" style="margin-top:8px">Send to the group chat</button>` : ''}</div>`;
+  const tapeList = [...hs].sort((x, y) => (x.start_s || 0) - (y.start_s || 0));
   const [rbox, lbox] = await Promise.all([runBox(g, own), liveBox(g)]); const nbox = ''; // "Next up" line removed (not needed at pickup)
   V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(new Date(g.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${scoreCard(g, own)}${rbox}${hs.length ? '' : nbox + lbox}
-    ${hs.length ? `<div class="row" style="gap:8px;margin:14px 0 0;flex-wrap:nowrap"><button class="btn g" id="tape" style="flex:1">▶ Watch (${hs.length})</button>${mineN ? `<button class="btn g" id="tapeme" style="flex:1">▶ Just mine (${mineN})</button>` : ''}</div>` : ''}
-    ${hs.length && ME ? `<button class="btn w" id="rvgo" style="margin:14px 0 4px">⚡ Review plays (${hs.length})</button><p class="mu" style="margin:0 0 8px;font-size:13px">Swipe through. Fix the play type, tap "That's me" on yours. Right guesses take one tap.</p>` : ''}
-    ${hs.length ? shareCard + runReport(g, ps, hs) : ''}
-    <h2>Highlights</h2>${warm && own ? `<p class="mu" style="margin-top:-6px">${warm} warmup clip${warm > 1 ? 's' : ''} left out of the game.</p>` : ''}
-    ${hs.length ? `<div class="grid">${hs.map(h => `<div class="hl"><video data-hid="${h.id}" data-src="${esc(storage.url(h.path))}" poster="${esc(storage.url(h.poster))}" controls playsinline preload="none"></video><div class="b"><b>${esc(h.play_type || h.label)}</b><span class="mu">${h.player_id ? esc(pname(h.player_id)) : own ? 'Who is this?' : ''}${h.views ? ' · ' + views(h.views) : ''}</span>
-      <div class="row" style="margin-top:6px">${LOCAL ? `<button class="btn s g" data-s1="${h.id}" style="flex:1">${canFiles ? 'Send' : 'Save'}</button>` : ''}</div></div></div>`).join('')}</div>${own ? `<p class="mu" style="font-size:13px;margin:8px 0 0">To tag players, fix a play type or delete a clip, use Review plays above.</p>` : ''}` : `<p class="mu">No highlights yet.</p>`}
-    ${own && qs().get('fresh') ? `<div class="card" style="border-color:var(--o)"><b>${LOCAL ? 'Next: tag your crew, then send the clips.' : 'Next: tag your crew, then send the link.'}</b><p class="mu" style="margin:4px 0 0">Add each player below, then pick who is in each highlight and what the play was. Tagged plays get shared way more.</p></div>` : ''}
+    ${hs.length ? `<div class="gact"><button class="btn w gact-main" id="tape">${ic('play')} Watch all ${hs.length}</button>
+      <div class="gact-row">${mineN ? `<button class="btn g" id="tapeme">Just mine (${mineN})</button>` : ''}${ME ? `<button class="btn g" id="rvgo">Review plays</button>` : ''}${LOCAL ? '' : `<button class="btn g" id="sh2" aria-label="Share this game">Share</button>`}</div></div>` : ''}
+    ${hs.length && LOCAL ? shareCard : ''}
+    <h2>Highlights</h2>${warm && own ? `<p class="mu" style="margin-top:-6px;font-size:13px">${warm} warmup clip${warm > 1 ? 's' : ''} left out.</p>` : ''}
+    ${hs.length ? `<div class="hlg">${tapeList.map((h, i) => `<button class="hlt" type="button" data-tp="${i}" aria-label="Play ${esc(h.play_type || h.label)}"><img src="${esc(storage.url(h.poster))}" alt="" loading="lazy"><span class="hlt-p">${ic('play')}</span><span class="hlt-t"><b>${esc(h.play_type || h.label)}</b><span>${h.player_id ? esc(pname(h.player_id)) : own ? 'Tag who' : ''}${h.views ? (h.player_id || own ? ' · ' : '') + views(h.views) : ''}</span></span></button>${LOCAL ? `<button class="btn s g" data-s1="${h.id}">${canFiles ? 'Send' : 'Save'}</button>` : ''}`).join('')}</div>` : `<p class="mu">No highlights yet.</p>`}
+    ${own && qs().get('fresh') ? `<div class="card" style="border-color:var(--o)"><b>Next: tag your crew</b><p class="mu" style="margin:4px 0 0">Add players below, then open Review plays to say who made each one.</p></div>` : ''}
     ${hs.length ? '' : shareCard}
     <h2>Players</h2>
     <div class="row" id="pl">${ps.map(p => `<span class="chip ${p.user_id ? 'ok' : ''}">${esc(p.label)}${p.user && !LOCAL ? ` · <a href="#/u/${esc(p.user.handle)}">@${esc(p.user.handle)}</a>` : p.user_id ? ' · you' : ''}${own && !p.user_id ? `<button data-rm="${p.id}" aria-label="Remove ${esc(p.label)}">×</button>` : ''}</span>`).join('') || '<span class="mu">No players tagged yet.</span>'}</div>
-    ${own ? `<form id="af" class="row" style="margin-top:10px"><input class="t" id="an" placeholder="Name or shirt, like Jay or white shirt" style="flex:1"><button class="btn s">Add</button></form>` : ''}
+    ${own ? `<form id="af" class="row" style="margin:10px 0 14px"><input class="t" id="an" placeholder="Name or shirt, like Jay or white shirt" style="flex:1"><button class="btn s">Add</button></form>` : ''}
     ${!myClaim && ps.some(p => !p.user_id) ? `<div class="card" style="margin-top:12px"><b>${LOCAL ? 'Which one is you?' : 'Are you in this game?'}</b><p class="mu" style="margin:4px 0 10px">Tap your name to put these plays on your profile.</p><div class="row">${ps.filter(p => !p.user_id).map(p => `<button class="btn s" data-claim="${p.id}">I'm ${esc(p.label)}</button>`).join('')}</div></div>` : ''}
     ${myClaim ? `<p class="mu" style="margin-top:10px">You are <b>${esc(myClaim.label)}</b> in this game. <button class="btn s g" data-release="${myClaim.id}">Not me</button></p>` : ''}
     ${hs.length ? '' : runReport(g, ps, hs)}${boxScore(ps, hs)}${shotChart(hs, ps)}${autoSpotCard(hs, own)}${hs.length ? nbox + lbox : ''}
@@ -2882,7 +2886,9 @@ async function gamePage(id) {
   V.querySelectorAll('[data-nx]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); b.disabled = true; try { await nextUp.leave(g.id, b.dataset.nx); gamePage(id); } catch (err) { b.disabled = false; toast(err.message); } });
   const ss = document.getElementById('setspot'); if (ss) ss.onclick = async () => { ss.disabled = true; ss.textContent = '📍 Finding your court…'; await stampSpot(g); if (g.place) { toast('Court added: ' + g.place); gamePage(id); } else { ss.disabled = false; ss.textContent = '📍 Add this court (use my location)'; toast('Could not get your location. Check location permission for your browser.'); } };
   bindScore(g);
-  const tp = document.getElementById('tape'); if (tp) tp.onclick = () => playTape(g, [...hs].sort((a, b) => (a.start_s || 0) - (b.start_s || 0)), ps);
+  const tp = document.getElementById('tape'); if (tp) tp.onclick = () => playTape(g, tapeList, ps);
+  V.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => playTape(g, tapeList, ps, +b.dataset.tp));
+  const sh2 = document.getElementById('sh2'); if (sh2) sh2.onclick = async () => { if (navigator.share) return navigator.share({ title: g.title + ' on Jamoja', text: 'Highlights from ' + g.title + '. Tap to watch and claim your plays.', url: link }).catch(() => {}); try { await navigator.clipboard.writeText(link); toast('Link copied. Drop it in the group chat.'); } catch (e) { toast(link); } };
   const tme = document.getElementById('tapeme'); if (tme) tme.onclick = () => playTape(g, [...mineList].sort((a, b) => (a.start_s || 0) - (b.start_s || 0)), ps);
   const rv = document.getElementById('rvgo'); if (rv) rv.onclick = () => reviewPlays(g, hs, ps, own, id);
   if (rv && qs().get('review')) setTimeout(() => reviewPlays(g, hs, ps, own, id), 300);
@@ -2951,10 +2957,10 @@ async function profilePage(handle) {
       <div class="pc-top"><span class="pc-chip">${SPORT_ICON[p.sport] || '⭐'} ${esc(p.sport || 'Athlete')}</span>${p.level ? `<span class="pc-chip lvl">${esc(LV[p.level] || p.level)}</span>` : ''}<span class="pc-brand">JAM<i></i>JA</span></div>
       <div class="pc-main">${avatar(p, 104)}<div class="pc-id"><div class="pc-name">${esc(p.name)}</div><div class="pc-sub">@${esc(p.handle)}</div><div class="pc-pos">${[p.position, p.city].filter(Boolean).map(esc).join(' · ')}</div>${home ? `<a class="pc-home" href="${courtUrl(home)}">📍 Home court: <b>${esc(home)}</b></a>` : ''}${crown ? `<div class="pc-crown">👑 King of the Court</div>` : ''}</div></div>
       ${p.bio ? `<div class="pc-bio">${nl(p.bio)}</div>` : me ? `<a class="pc-bio mu" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">+ Add a bio so scouts and teammates know your game</a>` : ''}
-      <div class="pc-stats"><div><b>${plays}</b><span>${plays === 1 ? 'Play' : 'Plays'}</span></div><div><b>${totalViews}</b><span>Views</span></div><div><b>${fireTotal}</b><span>${ic('flame')}</span></div><a href="#/u/${esc(p.handle)}/followers"><b>${cnt.followers}</b><span>Followers</span></a><a href="#/u/${esc(p.handle)}/following"><b>${cnt.following}</b><span>Following</span></a></div>
+      <div class="pc-stats"><div><b>${plays}</b><span>${plays === 1 ? 'Play' : 'Plays'}</span></div>${totalViews ? `<div><b>${totalViews}</b><span>Views</span></div>` : ''}${fireTotal ? `<div><b>${fireTotal}</b><span>${ic('flame')}</span></div>` : ''}<a href="#/u/${esc(p.handle)}/followers"><b>${cnt.followers}</b><span>Followers</span></a><a href="#/u/${esc(p.handle)}/following"><b>${cnt.following}</b><span>Following</span></a></div>
     </div>
     <div class="ph-btns">${me ? `<a class="btn s" href="#/setup?next=${encodeURIComponent('#/u/' + p.handle)}">Edit card</a>` : LOCAL ? '' : `<button class="btn s ${following ? 'g' : ''}" data-follow="${p.id}">${following ? 'Following' : 'Follow'}</button><a class="btn s g" href="#/dm/${encodeURIComponent(p.handle)}">Message</a><a class="btn s g" href="#/drills?vs=${encodeURIComponent(p.handle)}">Challenge</a>`}${LOCAL ? '' : `<button class="btn s g" id="cp">Share</button>`}${me && !LOCAL ? `<a class="btn s g sq" href="#/people" aria-label="Find people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></svg></a>` : ''}</div>
-    ${me && !LOCAL ? `<a class="scout" href="#/viewers"><span class="sc-n">${pv.length}</span><span><b>Who's watching</b><br><span class="mu">profile view${pv.length === 1 ? '' : 's'} in the last 30 days · see who →</span></span></a>` : ''}
+    ${me && !LOCAL && pv.length ? `<a class="scout" href="#/viewers"><span class="sc-n">${pv.length}</span><span><b>Who's watching</b><br><span class="mu">profile view${pv.length === 1 ? '' : 's'} in the last 30 days · see who →</span></span></a>` : ''}
     ${nextRun ? `<a class="card pnext" href="#/g/${nextRun.id}"><span class="mu" style="font-size:12px;letter-spacing:.1em">${new Date(nextRun.starts_at) <= Date.now() ? 'PLAYING NOW' : 'NEXT RUN'}</span><b>${esc(nextRun.title)}</b><span class="mu">${esc(whenLabel(nextRun.starts_at))}${nextRun.place ? ' · ' + esc(nextRun.place) : ''}</span><span class="pn-go">${me ? 'Open · go live' : "I'm in →"}</span></a>` : ''}
     ${courts.length ? `<div class="pcourts">${courts.slice(0, 6).map(([c, n]) => `<a href="${courtUrl(c)}">${ic('pin')} ${esc(c)} <span>${n}</span></a>`).join('')}</div>` : me ? `<a class="pcourts-empty mu" href="#/post">📍 Tap + then Go live at your court to add it to your card</a>` : ''}
     ${card}

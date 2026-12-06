@@ -229,7 +229,7 @@ nav.bn .me .avi{width:26px!important;height:26px!important}
 @keyframes pcs{50%{filter:hue-rotate(-18deg) brightness(1.1)}}
 .pc-id{min-width:0}.pc-name{font:44px/0.95 var(--hd);text-transform:uppercase;letter-spacing:.5px;overflow-wrap:anywhere}.pc-sub{color:var(--mu);font-size:14px;margin-top:4px}.pc-pos{font-weight:600;font-size:14px;margin-top:2px}
 .pc-bio{display:block;margin-top:12px;font-size:15px;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
-.pc-stats{display:grid;grid-template-columns:repeat(5,1fr);margin:16px -16px 0;border-top:1px solid #ffffff14;background:#00000040}.pc-stats>*{display:flex;flex-direction:column;align-items:center;padding:10px 2px 12px;text-decoration:none;color:var(--ink)}.pc-stats>*+*{border-left:1px solid #ffffff10}.pc-stats b{font:30px/1 var(--hd);color:var(--o)}.pc-stats span{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mu);margin-top:3px}
+.pc-stats{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:16px -16px 0;border-top:1px solid #ffffff14;background:#00000040}.pc-stats>*{display:flex;flex-direction:column;align-items:center;padding:10px 2px 12px;text-decoration:none;color:var(--ink)}.pc-stats>*+*{border-left:1px solid #ffffff10}.pc-stats b{font:30px/1 var(--hd);color:var(--o)}.pc-stats span{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mu);margin-top:3px}
 .ph-btns .btn:not(.g){background:var(--o);border-color:var(--o);color:#0a0a0b}
 .scout{display:flex;gap:14px;align-items:center;margin-top:12px;padding:12px 14px;border-radius:14px;background:#151517;border:1px dashed #ff5a1f66;text-decoration:none;color:var(--ink)}.sc-n{font:36px/1 var(--hd);color:var(--o);min-width:40px;text-align:center}
 .ptabs button{font:20px/1 var(--hd);letter-spacing:.6px;text-transform:uppercase;padding:14px 4px 11px}.ptabs button.on{border-color:var(--o)}.ptabs button span{font:13px Inter;margin-left:4px}
@@ -434,20 +434,36 @@ h2{margin:var(--s5) 0 var(--s3)}
 .sbd-pop button[data-p="-1"]{background:#333}
 .sbd-q{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 190px);z-index:7;display:flex;align-items:center;gap:8px;background:#141416;border:1px solid var(--o);border-radius:14px;padding:6px 10px;color:#fff;font:800 15px Inter,system-ui,sans-serif;white-space:nowrap}
 .scoreb .scoreb-r{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.scoreb-t{display:flex;align-items:center;gap:10px}.scoreb-t b{font:400 22px 'Bebas Neue',Impact,sans-serif;color:var(--mu)}.scoreb-t span{font:400 44px/1 'Bebas Neue',Impact,sans-serif}.scoreb-t.w b{color:#fff}.scoreb-t.w span{color:var(--o)}
+/* Game page: one clear action block, highlight tiles that open the player */
+.gact{margin:14px 0 4px;display:grid;gap:8px}
+.gact-main{min-height:54px;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px}
+.gact-main .ic{width:20px;height:20px}
+.gact-row{display:flex;gap:8px}.gact-row .btn{flex:1;min-height:44px;padding:0 10px;white-space:nowrap}
+.hlg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:520px){.hlg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.hlt{position:relative;display:block;width:100%;padding:0;border:0;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;cursor:pointer;color:#fff;text-align:left}
+.hlt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hlt:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.78))}
+.hlt-p{position:absolute;top:8px;right:8px;z-index:1;width:30px;height:30px;border-radius:50%;background:rgba(10,10,11,.6);display:grid;place-items:center}
+.hlt-p .ic{width:14px;height:14px;margin-left:2px}
+.hlt-t{position:absolute;left:10px;right:10px;bottom:8px;z-index:1;display:flex;flex-direction:column;gap:1px}
+.hlt-t b{font:600 14px/1.1 var(--num);text-transform:uppercase;letter-spacing:.3px}
+.hlt-t span{font-size:12px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlt:active{transform:scale(.98)}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261206h';
+<script>window.JM_V='20261206i';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261206h"></script>
-<script type="module" src="app.js?v=20261206h"></script>
+<script src="vendor/supabase.js?v=20261206i"></script>
+<script type="module" src="app.js?v=20261206i"></script>
 </body>
 </html>
