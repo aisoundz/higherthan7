@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261206e';
-import * as R from './rec.js?v=20261206e';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206e';
+import * as E from './engine.js?v=20261206f';
+import * as R from './rec.js?v=20261206f';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206f';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206e';
+const APP_V = '20261206f';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -716,6 +716,24 @@ async function runsRail() {
   list = list.filter(g => liveIds.has(g.id) || new Date(g.starts_at) > Date.now() - 3 * 3600e3); // a run that started over 3 hours ago is over
   return banner + `<div class="runs"><div class="runs-h"><b>Runs</b><a href="#/new?run=1">+ Post a run</a></div><div class="rail">${list.length ? list.map(g => `<a class="runc ${liveIds.has(g.id) ? 'onair' : soon(g) ? 'now' : ''}" href="#/g/${g.id}"><span class="rt">${liveIds.has(g.id) ? '🔴 LIVE' : soon(g) ? '● ON NOW' : esc(whenLabel(g.starts_at))}</span><b>${esc(g.title)}</b><span class="mu">${esc(g.place || g.sport)}</span><span class="rg">${g.owner ? avatar(g.owner, 22) : ''}<span>${g.going + 1} in</span></span></a>`).join('')
     : `<a class="runs-empty" href="#/new?run=1"><span class="mu">No runs yet. Tell your crew where you're playing.</span><b>Post one</b></a>`}</div></div>`;
+}
+// Final score from the scoreboard kept while filming (or typed in after). Owner can add or fix it.
+function scoreCard(g, own) {
+  const sc = g.score;
+  if (!sc) return own && !g.starts_at ? `<button class="lnkb" id="scadd" type="button" style="min-height:44px">+ Add the final score</button>` : '';
+  const win = sc.h === sc.a ? '' : sc.h > sc.a ? 'h' : 'a';
+  return `<div class="card scoreb"><span class="eyebrow">FINAL</span><div class="scoreb-r"><div class="scoreb-t ${win === 'h' ? 'w' : ''}"><b>${esc(sc.home)}</b><span>${sc.h}</span></div><div class="scoreb-t ${win === 'a' ? 'w' : ''}"><span>${sc.a}</span><b>${esc(sc.away)}</b></div></div>
+    ${sc.events && sc.events.length ? `<p class="mu" style="margin:6px 0 0;font-size:13px">${sc.events.length} scoring plays kept live while filming.</p>` : ''}${own ? `<button class="lnkb" id="scadd" type="button" style="min-height:44px">Edit score</button>` : ''}</div>`;
+}
+function bindScore(g) {
+  const b = document.getElementById('scadd'); if (!b) return;
+  b.onclick = async () => {
+    const sc = g.score || { home: 'HOME', away: 'AWAY', h: 0, a: 0, events: [] };
+    const home = prompt('Team 1 name', sc.home); if (home == null) return; const h = prompt(`${home} points`, sc.h); if (h == null) return;
+    const away = prompt('Team 2 name', sc.away); if (away == null) return; const a = prompt(`${away} points`, sc.a); if (a == null) return;
+    const ns = { ...sc, home: home.trim().slice(0, 14).toUpperCase() || 'HOME', away: away.trim().slice(0, 14).toUpperCase() || 'AWAY', h: Math.max(0, parseInt(h, 10) || 0), a: Math.max(0, parseInt(a, 10) || 0) };
+    try { await games.setScore(g.id, ns); g.score = ns; toast('Score saved.'); route(); } catch (e) { toast(e.message); }
+  };
 }
 async function runBox(g, own) {
   if (!g.starts_at && !own) return '';
@@ -1440,7 +1458,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206e');
+    const S = await import('./spot.js?v=20261206f');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1466,7 +1484,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206e');
+  const S = await import('./spot.js?v=20261206f');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -2610,7 +2628,7 @@ async function newGame() {
     if (!qs().get('place') && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') fill(true); }).catch(() => {});
   }
   const film = document.getElementById('film');
-  let madeGame = null; // a retry after a failed cut reuses this run instead of making a new one
+  let madeGame = null, pendingScore = null; // a retry after a failed cut reuses this run instead of making a new one
   const sv = document.getElementById('sv');
   if (sv) sv.onclick = async () => {
     sv.disabled = true; sv.textContent = 'Saving…';
@@ -2624,6 +2642,7 @@ async function newGame() {
     const r = await R.record({ title: existing ? existing.title : (document.getElementById('gt') || {}).value });
     if (!r) return;
     if (!r.parts.length) return toast('Nothing was recorded.');
+    if (r.score) pendingScore = r.score;
     toast('Recording saved. Making your highlights…');
     await useParts(r.parts); autoMake();
   };
@@ -2659,6 +2678,7 @@ async function newGame() {
         const title = val('gt') || 'Run ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         game = await games.create({ owner_id: ME.id, title, sport: val('gs') || (MYP && MYP.sport) || 'Basketball', place: val('gp'), ...(SPOT_LL || {}), played_on: playedOn(), starts_at: null, notes: null }); madeGame = game;
       }
+      if (pendingScore) { try { await games.setScore(game.id, pendingScore); game.score = pendingScore; } catch (e) { console.warn('score not saved', e); } }
       const already = existing ? (await highlights.list(game.id)).length : 0;
       for (let k = 0; k < jobs.length; k++) {
         const { s, m } = jobs[k];
@@ -2714,7 +2734,7 @@ async function gamePage(id) {
     : `<div class="card"><b>Share this game</b><div class="lnk"><input readonly value="${esc(link)}" aria-label="Game link" id="lk"><button class="btn s" id="cp">Copy</button></div>
       ${navigator.share ? `<button class="btn g w" id="sh" style="margin-top:8px">Send to the group chat</button>` : ''}</div>`;
   const [rbox, lbox] = await Promise.all([runBox(g, own), liveBox(g)]); const nbox = ''; // "Next up" line removed (not needed at pickup)
-  V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(new Date(g.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${rbox}${hs.length ? '' : nbox + lbox}
+  V.innerHTML = `<h1>${esc(g.title)}</h1><p class="mu">${esc(g.sport)}${g.place && !g.starts_at ? ' · ' + esc(g.place) : ''}${g.played_on && !g.starts_at ? ' · ' + esc(new Date(g.played_on + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) : ''}${g.owner ? ` · by <a href="#/u/${esc(g.owner.handle)}">${esc(g.owner.name)}</a>` : ''}</p>${scoreCard(g, own)}${rbox}${hs.length ? '' : nbox + lbox}
     ${hs.length ? `<div class="row" style="gap:8px;margin:14px 0 0;flex-wrap:nowrap"><button class="btn g" id="tape" style="flex:1">▶ Watch (${hs.length})</button>${mineN ? `<button class="btn g" id="tapeme" style="flex:1">▶ Just mine (${mineN})</button>` : ''}</div>` : ''}
     ${hs.length && ME ? `<button class="btn w" id="rvgo" style="margin:14px 0 4px">⚡ Review plays (${hs.length})</button><p class="mu" style="margin:0 0 8px;font-size:13px">Swipe through. Fix the play type, tap "That's me" on yours. Right guesses take one tap.</p>` : ''}
     ${hs.length ? shareCard + runReport(g, ps, hs) : ''}
@@ -2767,6 +2787,7 @@ async function gamePage(id) {
   const gn = document.getElementById('gotnext'); if (gn) gn.onclick = async () => { gn.disabled = true; try { await nextUp.join(g.id); toast("You got next."); gamePage(id); } catch (err) { gn.disabled = false; toast(err.message); } };
   V.querySelectorAll('[data-nx]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); b.disabled = true; try { await nextUp.leave(g.id, b.dataset.nx); gamePage(id); } catch (err) { b.disabled = false; toast(err.message); } });
   const ss = document.getElementById('setspot'); if (ss) ss.onclick = async () => { ss.disabled = true; ss.textContent = '📍 Finding your court…'; await stampSpot(g); if (g.place) { toast('Court added: ' + g.place); gamePage(id); } else { ss.disabled = false; ss.textContent = '📍 Add this court (use my location)'; toast('Could not get your location. Check location permission for your browser.'); } };
+  bindScore(g);
   const tp = document.getElementById('tape'); if (tp) tp.onclick = () => playTape(g, [...hs].sort((a, b) => (a.start_s || 0) - (b.start_s || 0)), ps);
   const tme = document.getElementById('tapeme'); if (tme) tme.onclick = () => playTape(g, [...mineList].sort((a, b) => (a.start_s || 0) - (b.start_s || 0)), ps);
   const rv = document.getElementById('rvgo'); if (rv) rv.onclick = () => reviewPlays(g, hs, ps, own, id);

@@ -1,7 +1,7 @@
 // Film in Jamoja: full-screen camera with a Bucket button.
 // Records in parts (a new part every few minutes) and saves each part on the phone as soon as it ends,
 // so a long run never becomes one giant file and nothing is lost if the browser closes.
-import { local } from './db.js?v=20261206e';
+import { local } from './db.js?v=20261206f';
 
 const PART_SECONDS = 120;
 const CHECKPOINT_SECONDS = 20;
@@ -30,7 +30,9 @@ export function record(opts = {}) {
     el.className = 'rec';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Film in Jamoja');
     el.innerHTML = `<video playsinline muted autoplay></video>
-      <button class="rx" id="rx" aria-label="Exit">✕</button><button class="rflip" id="rflip" type="button" aria-label="Flip camera">⟲ Flip</button>
+      <button class="rx" id="rx" aria-label="Exit">✕</button><button class="rflip" id="rflip" type="button" aria-label="Flip camera">⟲ Flip</button><button class="sbd-btn" id="sbBtn" type="button">Scoreboard</button>
+      <div class="sbd" id="sbBoard" hidden><div class="sbd-t" data-team="h"><b class="sbd-n" data-name="h">HOME</b><b class="sbd-s" id="sbH">0</b></div><span class="sbd-c" id="sbClk">0:00</span><div class="sbd-t" data-team="a"><b class="sbd-s" id="sbA">0</b><b class="sbd-n" data-name="a">AWAY</b></div></div>
+      <div class="sbd-pop" id="sbPop" hidden></div><div class="sbd-q" id="sbQ" hidden></div>
       <div class="rtop"><span class="rdot" id="rdot"></span><b id="rt">0:00</b><span id="rst" class="mu">Ready</span></div>
       ${opts.live ? `<div class="rlive" id="rlive" hidden>● LIVE</div>` : ''}${opts.title ? `<div class="rtitle">${opts.title.replace(/[<>&]/g, '')}</div>` : ''}
       <div class="rhint" id="rh">Prop the phone so it sees the hoop. <b>Tap the rim</b> to turn on Auto Bucket, then press ${opts.live ? 'Go live' : 'Start'}.</div>
@@ -101,7 +103,7 @@ export function record(opts = {}) {
       window.removeEventListener('beforeunload', onLeave);
       keepAwake(false);
       close();
-      resolve({ session, parts });
+      resolve({ session, parts, score: sb.on || sb.events.length ? { home: sb.home, away: sb.away, h: sb.h, a: sb.a, events: sb.events } : null });
     }
     async function discard() {
       for (const p of parts) { try { await local.del('chunks', p.id); } catch (e) { /* gone */ } }
@@ -122,6 +124,25 @@ export function record(opts = {}) {
         local.put('chunks', { id: partId, name: `part${part + 1}.${ext}`, type: ty, blob: new Blob(buf, { type: ty }), dur: (nowT - partStart) / 1000, marks: marks.slice(), created: Date.now(), live: true }).catch(() => {});
       }
     }, 500);
+    // ---------- Scoreboard: keep score while you film. Tap a team for +1, +2 or +3. Saved with the game.
+    const sb = { on: false, home: 'HOME', away: 'AWAY', h: 0, a: 0, events: [] };
+    try { const last = JSON.parse(localStorage.getItem('jm.sbnames') || 'null'); if (last) { sb.home = last.home || sb.home; sb.away = last.away || sb.away; } } catch (e) { /* private mode */ }
+    const sbDraw = () => { $('sbH').textContent = sb.h; $('sbA').textContent = sb.a; el.querySelector('[data-name="h"]').textContent = sb.home; el.querySelector('[data-name="a"]').textContent = sb.away; $('sbBtn').textContent = sb.on ? 'Hide score' : 'Scoreboard'; };
+    const addPts = (team, pts) => { sb[team] = Math.max(0, sb[team] + pts); sb.events.push({ t: +total.toFixed(1), team, pts }); sbDraw(); $('sbPop').hidden = true; try { navigator.vibrate && navigator.vibrate(20); } catch (e) { /* none */ } };
+    $('sbBtn').onclick = () => { sb.on = !sb.on; $('sbBoard').hidden = !sb.on; $('sbPop').hidden = true; $('rh').style.visibility = sb.on ? 'hidden' : ''; const tl = el.querySelector('.rtitle'); if (tl) tl.style.visibility = sb.on ? 'hidden' : ''; sbDraw(); };
+    $('sbBoard').addEventListener('click', ev => {
+      const nm = ev.target.closest('[data-name]');
+      if (nm && !recording()) { const k = nm.dataset.name === 'h' ? 'home' : 'away'; const v = prompt('Team name', sb[k]); if (v && v.trim()) { sb[k] = v.trim().slice(0, 14).toUpperCase(); try { localStorage.setItem('jm.sbnames', JSON.stringify({ home: sb.home, away: sb.away })); } catch (e) { /* private */ } sbDraw(); } return; }
+      const tm = ev.target.closest('[data-team]'); if (!tm) return; const team = tm.dataset.team;
+      const pop = $('sbPop'); pop.dataset.team = team; pop.innerHTML = `<b>${team === 'h' ? sb.home : sb.away}</b><button data-p="1">+1</button><button data-p="2">+2</button><button data-p="3">+3</button><button data-p="-1">−1</button>`; pop.hidden = false;
+    });
+    $('sbPop').addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (b) addPts($('sbPop').dataset.team, +b.dataset.p); });
+    // When Auto Bucket sees a make, offer the points in one tap.
+    let rsqT = 0;
+    const offerPts = () => { if (!sb.on) return; const q = $('sbQ'); q.innerHTML = `Bucket! <button data-q="h">+2 ${sb.home}</button><button data-q="a">+2 ${sb.away}</button>`; q.hidden = false; clearTimeout(rsqT); rsqT = setTimeout(() => { q.hidden = true; }, 6000); };
+    $('sbQ').addEventListener('click', ev => { const b = ev.target.closest('[data-q]'); if (!b) return; addPts(b.dataset.q, 2); $('sbQ').hidden = true; });
+    setInterval(() => { if (sb.on) $('sbClk').textContent = Math.floor(total / 60) + ':' + String(Math.floor(total % 60)).padStart(2, '0'); }, 500);
+    sbDraw();
     let count = 0;
     // ---------- Auto Bucket: watch the net. When the ball drops through, the net jumps; mark the play.
     let warm = false; // during warmups/shootaround, Auto Bucket does not count makes
@@ -132,7 +153,8 @@ export function record(opts = {}) {
       const f = $('rf'); f.textContent = src === 'auto' ? 'Bucket! Auto-saved' : 'Play saved'; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
       try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* no vibration */ }
     };
-    vid.addEventListener('click', ev => {
+    el.addEventListener('pointerup', ev => {
+      if (ev.target.closest('button, .sbd, .sbd-pop, .sbd-q, .rsheet')) return;
       const r = vid.getBoundingClientRect(), vw = vid.videoWidth, vh = vid.videoHeight; if (!vw) return;
       const sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
       const nx = (ev.clientX - r.left - ox) / (vw * sc), ny = (ev.clientY - r.top - oy) / (vh * sc);
@@ -155,7 +177,7 @@ export function record(opts = {}) {
         const net = avgDiff(g, prevPx, box(X - 6, Y - 1, 12, 11));   // rim and net
         const board = avgDiff(g, prevPx, box(X - 12, Y - 14, 24, 11)); // backboard: if it moves, the camera moved
         const sc2 = net - 1.5 * board, t = performance.now();
-        if (sc2 > 16 && t - lastAuto > 6000) { lastAuto = t; if (!warm) { autoN++; mark('auto'); } }
+        if (sc2 > 16 && t - lastAuto > 6000) { lastAuto = t; if (!warm) { autoN++; mark('auto'); offerPts(); } }
       }
       prevPx = g;
     }, 100);

@@ -425,20 +425,29 @@ h2{margin:var(--s5) 0 var(--s3)}
 .cam-box{position:absolute;z-index:3;border:2px dashed rgba(255,90,31,.9);border-radius:8px;pointer-events:none}
 .rflip{position:absolute;top:calc(env(safe-area-inset-top) + 64px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
 .cam.rec-only .cam-n,.cam.rec-only .cam-l,.cam.rec-only .cam-sp{display:none}
+.sbd-btn{position:absolute;top:calc(env(safe-area-inset-top) + 116px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
+.sbd{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 64px);z-index:6;display:flex;align-items:stretch;gap:2px;background:rgba(10,10,11,.85);border-radius:12px;overflow:hidden;border:1px solid #333}
+.sbd-t{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:44px;cursor:pointer}.sbd-n{font:400 18px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;color:#ddd;max-width:90px;overflow:hidden;white-space:nowrap}
+.sbd-s{font:400 30px/1 'Bebas Neue',Impact,sans-serif;color:#fff;min-width:28px;text-align:center}.sbd-c{align-self:center;padding:0 8px;font:700 13px Inter,system-ui,sans-serif;color:var(--o)}
+.sbd-pop{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 118px);z-index:7;display:flex;align-items:center;gap:6px;background:#141416;border:1px solid #333;border-radius:14px;padding:6px 8px}
+.sbd-pop b{font:400 18px 'Bebas Neue',Impact,sans-serif;margin:0 4px}.sbd-pop button,.sbd-q button{min-height:44px;min-width:48px;border:0;border-radius:10px;background:var(--o);color:#fff;font:800 16px Inter,system-ui,sans-serif;padding:0 10px}
+.sbd-pop button[data-p="-1"]{background:#333}
+.sbd-q{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 190px);z-index:7;display:flex;align-items:center;gap:8px;background:#141416;border:1px solid var(--o);border-radius:14px;padding:6px 10px;color:#fff;font:800 15px Inter,system-ui,sans-serif;white-space:nowrap}
+.scoreb .scoreb-r{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.scoreb-t{display:flex;align-items:center;gap:10px}.scoreb-t b{font:400 22px 'Bebas Neue',Impact,sans-serif;color:var(--mu)}.scoreb-t span{font:400 44px/1 'Bebas Neue',Impact,sans-serif}.scoreb-t.w b{color:#fff}.scoreb-t.w span{color:var(--o)}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261206e';
+<script>window.JM_V='20261206f';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261206e"></script>
-<script type="module" src="app.js?v=20261206e"></script>
+<script src="vendor/supabase.js?v=20261206f"></script>
+<script type="module" src="app.js?v=20261206f"></script>
 </body>
 </html>
