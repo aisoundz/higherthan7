@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261206d';
-import * as R from './rec.js?v=20261206d';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206d';
+import * as E from './engine.js?v=20261206e';
+import * as R from './rec.js?v=20261206e';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206e';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206d';
+const APP_V = '20261206e';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1093,8 +1093,7 @@ function camDrill(d, opt = {}) {
     const x0 = Math.max(0, Math.min(vw - cw, rim.x * vw - cw / 2)), y0 = Math.max(0, Math.min(vh - ch, rim.y * vh - ch * 0.6));
     crop = { x0, y0, cw, ch, X: (rim.x * vw - x0) / cw * 160, Y: (rim.y * vh - y0) / ch * 90 };
     const r = v.getBoundingClientRect(), sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
-    Object.assign(boxEl.style, { left: ox + x0 * sc + 'px', top: oy + y0 * sc + 'px', width: cw * sc + 'px', height: ch * sc + 'px' }); boxEl.hidden = st !== 'setup';
-    zb.textContent = `Hoop far away? Zoom ${zoom}x`; zb.hidden = st !== 'setup';
+    Object.assign(boxEl.style, { left: ox + x0 * sc + 'px', top: oy + y0 * sc + 'px', width: cw * sc + 'px', height: ch * sc + 'px' }); boxEl.hidden = true; zb.hidden = true; // the counter sizes itself from the ball, so no zoom needed
   };
   zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom === 1 ? 1.5 : zoom === 1.5 ? 2 : zoom === 2 ? 3 : 1; setCrop(); msg.innerHTML = `Watching the box around the rim. Keep the rim and the net inside it. ${zoom > 1 ? 'Zoomed for a far hoop.' : ''}`; });
   // iPhone Safari does not send click events from a <video>, so listen for the tap on the camera box instead.
@@ -1105,7 +1104,7 @@ function camDrill(d, opt = {}) {
     const nx = (ev.clientX - r.left - ox) / (vw * sc), ny = (ev.clientY - r.top - oy) / (vh * sc); if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
     rim = { x: nx, y: ny }; const ring = el.querySelector('.cam-ring'); ring.style.left = (ev.clientX - r.left) + 'px'; ring.style.top = (ev.clientY - r.top) + 'px'; ring.hidden = false;
     setCrop();
-    msg.innerHTML = 'Rim locked. Keep the phone still. The camera counts every make, so just hoop.'; go.disabled = false;
+    msg.innerHTML = 'Rim locked. Tap <b>Start</b>, shoot, then tap <b>Done</b>. Jamoja counts every shot from the video.'; go.disabled = false;
   });
   const box = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) });
   const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * 160 + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
@@ -1154,11 +1153,11 @@ function camDrill(d, opt = {}) {
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'], type = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
       try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 800000, audioBitsPerSecond: 48000 }); /* ~6 MB a minute, so a long drill stays under the 50 MB upload limit */ } catch (err) { rec = new MediaRecorder(stream); }
       buf = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) buf.push(ev.data); }; rec.start(1000);
-      st = 'run'; t0 = Date.now(); R.keepAwake(true); flip.hidden = true; zb.hidden = true; boxEl.hidden = true;
+      st = 'run'; t0 = Date.now(); R.keepAwake(true); flip.hidden = true; zb.hidden = true; boxEl.hidden = true; el.classList.add('rec-only');
       el.querySelector('.cam-hud').hidden = false; el.querySelector('.cam-ring').classList.add('live');
       el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">${opt.target != null ? `Beat <b>${opt.target}</b>. ` : ''}Recording. Shoot your ${SHOTS_D ? d.n + ' shots' : 'drill'}, then tap Done. Jamoja counts every shot from the video after.</p><div class="rv-nav"><button class="btn" data-x>Done, count my shots</button></div>`;
       const hud = () => { el.querySelector('.cam-n').textContent = makes; if (SHOTS_D) { el.querySelector('.cam-t').textContent = `${att}/${d.n}`; el.querySelector('.cam-sp').textContent = spot(); } };
-      const tick = () => { if (SHOTS_D) { hud(); return; } const left = d.secs - Math.floor((Date.now() - t0) / 1000); el.querySelector('.cam-t').textContent = mmss(left); if (left <= 3 && left > 0) { try { navigator.vibrate && navigator.vibrate(40); } catch (er) { /* none */ } } if (left <= 0) finish(); };
+      const tick = () => { if (SHOTS_D) { el.querySelector('.cam-t').textContent = mmss(Math.floor((Date.now() - t0) / 1000)); return; } const left = d.secs - Math.floor((Date.now() - t0) / 1000); el.querySelector('.cam-t').textContent = mmss(left); if (left <= 3 && left > 0) { try { navigator.vibrate && navigator.vibrate(40); } catch (er) { /* none */ } } if (left <= 0) finish(); };
       const flash = (txt, miss) => { const f = el.querySelector('.cam-flash'); f.textContent = txt; f.classList.toggle('miss', !!miss); f.hidden = false; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
       const shot = made => { // one attempt decided
         const tt = (Date.now() - t0) / 1000; liveShots.push({ t: +tt.toFixed(1), made }); if (made) { makes++; marks.push(tt); } att += SHOTS_D ? 1 : 0;
@@ -1167,6 +1166,7 @@ function camDrill(d, opt = {}) {
       };
       tick(); T = setInterval(tick, 250);
       S = setInterval(() => {
+        return; // live counting is off: Jamoja counts from the full video after you tap Done (smoother recording, no jumping numbers)
         if (st !== 'run' || !v.videoWidth) return;
         if (!crop) setCrop(); const C = crop || { x0: 0, y0: 0, cw: v.videoWidth, ch: v.videoHeight, X: rim.x * 160, Y: rim.y * 90 };
         cx.drawImage(v, C.x0, C.y0, C.cw, C.ch, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
@@ -1440,7 +1440,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206d');
+    const S = await import('./spot.js?v=20261206e');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1466,7 +1466,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206d');
+  const S = await import('./spot.js?v=20261206e');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1550,14 +1550,14 @@ async function scanRim(url, rim, dur, onProgress, host) {
   v.className = 'rimvid'; (host || document.body).append(v); // visible: browsers don't play frames of hidden videos
   await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('this video format')); setTimeout(res, 8000); });
   const W = 160, H = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true });
-  const X = rim.x * W, Y = rim.y * H;
+  const RC = rimCrop(v.videoWidth || 1280, v.videoHeight || 720, rim, 1), X = RC.X, Y = RC.Y; // a 16:9 window at the rim, so tall videos and far hoops aren't squashed
   const bx = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(W, Math.round(x0 + w)), y1: Math.min(H, Math.round(y0 + h)) });
   const NET = bx(X - 6, Y - 1, 12, 11), BOARD = bx(X - 12, Y - 14, 24, 11);
   const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * W + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
   const hits = []; let prev = null, prevT = -1, last = -1e9;
   const total = dur || v.duration || 1;
   const sample = () => {
-    cx.drawImage(v, 0, 0, W, H); const d = cx.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
+    cx.drawImage(v, RC.x0, RC.y0, RC.cw, RC.ch, 0, 0, W, H); const d = cx.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
     for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
     const t = v.currentTime;
     if (prev && t - prevT < 0.35) {
@@ -1585,36 +1585,50 @@ function rimCrop(vw, vh, rim, zoom = 1) {
   return { x0, y0, cw, ch, X: (rim.x * vw - x0) / cw * 160, Y: (rim.y * vh - y0) / ch * 90 };
 }
 const SHOT_CFG = { step: 0.08, still: 6, swish: 16, arrive: 8, missWin: 1.4, makeGap: 1.3, evGap: 0.9, arriveGap: 1.5 };
+// Count shots from a video by following the ball, tuned on a real outdoor session (wind, far hoop, tall video):
+// 1. Watch a square around the rim you tapped and find the moving orange blob (the ball) in every frame.
+// 2. The ball's size tells us how big the rim is, so it works near or far.
+// 3. A shot = the ball comes down near the rim. Make = the net moves hard while the ball drops out under the middle of the rim.
+//    Miss = it rattles out or falls off to the side. Wind sway is measured and subtracted.
 async function scanShots(url, rim, zoom, onProgress, host) {
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
   v.className = 'rimvid'; (host || document.body).append(v);
   await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('this video format')); setTimeout(res, 8000); });
-  if (!isFinite(v.duration)) { // recordings from some browsers don't know their own length until you seek to the end
-    v.currentTime = 1e7; await new Promise(res => { v.ondurationchange = () => isFinite(v.duration) && res(); setTimeout(res, 4000); });
-    v.currentTime = 0; await new Promise(res => { v.onseeked = res; setTimeout(res, 2000); });
-  }
-  const C = rimCrop(v.videoWidth || 1280, v.videoHeight || 720, rim, zoom), X = C.X, Y = C.Y, K = SHOT_CFG;
-  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
-  const bx = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) });
-  const NET = bx(X - 6, Y - 1, 12, 11), BOARD = bx(X - 12, Y - 14, 24, 11), ABOVE = bx(X - 8, Y - 7, 16, 7);
-  const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * 160 + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
-  const shots = []; let prev = null, prevT = -1, ev0 = 0, lastEv = -1e9, lastMake = -1e9, netBase = 0, aboveBase = 0; const total = v.duration || 1;
+  if (!isFinite(v.duration)) { v.currentTime = 1e7; await new Promise(res => { v.ondurationchange = () => isFinite(v.duration) && res(); setTimeout(res, 4000); }); v.currentTime = 0; await new Promise(res => { v.onseeked = res; setTimeout(res, 2000); }); }
+  const FW = v.videoWidth || 720, FH = v.videoHeight || 1280, S = Math.min(FW, FH), TX = rim.x * FW, TY = rim.y * FH;
+  const cx0 = Math.max(0, TX - 0.3 * S), cy0 = Math.max(0, TY - 0.35 * S), cw = Math.min(FW - cx0, 0.6 * S), chh = Math.min(FH - cy0, 0.6 * S);
+  const OW = 192, k = OW / cw, OH = Math.max(8, Math.round(chh * k)), tx = (TX - cx0) * k, ty = (TY - cy0) * k, N = OW * OH;
+  const cv = document.createElement('canvas'); cv.width = OW; cv.height = OH; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const RS = [0.06 * S * k, 0.085 * S * k, 0.12 * S * k];
+  const NB = RS.map(R => [Math.max(0, Math.floor(tx - 0.45 * R)), Math.min(OW, Math.ceil(tx + 0.45 * R)), Math.max(0, Math.floor(ty + 0.05 * R)), Math.min(OH, Math.ceil(ty + 0.9 * R))]);
+  let prev = null, prevT = -1; const rec = [], mask = new Uint8Array(N), seen = new Int32Array(N), q = new Int32Array(N); let stamp = 0; const total = v.duration || 1;
   const sample = () => {
-    const t = v.currentTime; if (prev && t - prevT < K.step) return;
-    cx.drawImage(v, C.x0, C.y0, C.cw, C.ch, 0, 0, 160, 90); const d = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
-    for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-    if (prev && t - prevT < 0.3) {
-      let gl = 0; for (let k = 0; k < 14400; k += 7) gl += Math.abs(g[k] - prev[k]); gl /= 2057; const still = gl < K.still;
-      const net = diff(g, prev, NET), board = diff(g, prev, BOARD), above = diff(g, prev, ABOVE);
-      // Wind keeps a net swaying, so judge net motion against its own recent normal, and trust a make most when the ball was seen arriving first.
-      const nv = net - 1.5 * board, swish = still && nv - netBase > K.swish, arrive = still && above - aboveBase > K.arrive;
-      if (!ev0) { netBase = netBase * 0.92 + Math.max(0, nv) * 0.08; aboveBase = aboveBase * 0.92 + above * 0.08; }
-      if (ev0 && swish) { ev0 = 0; lastEv = t; lastMake = t; shots.push({ t: +t.toFixed(1), made: true }); }
-      else if (ev0 && t - ev0 > K.missWin) { shots.push({ t: +ev0.toFixed(1), made: false }); ev0 = 0; lastEv = t; }
-      else if (!ev0 && still && nv - netBase > K.swish * 1.8 && t - lastMake > K.makeGap && t - lastEv > K.evGap) { lastEv = t; lastMake = t; shots.push({ t: +t.toFixed(1), made: true }); }
-      else if (!ev0 && arrive && t - lastEv > K.arriveGap) ev0 = t;
+    const t = v.currentTime; if (prev && t - prevT < 0.06) return;
+    cx.drawImage(v, cx0, cy0, cw, chh, 0, 0, OW, OH); const d = cx.getImageData(0, 0, OW, OH).data;
+    if (prev && t - prevT < 0.15) {
+      let gl = 0, gn = 0; const dd = new Uint16Array(N);
+      for (let i = 0, j = 0; j < N; i += 4, j++) {
+        const df = Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); dd[j] = df;
+        const r = d[i], g = d[i + 1], b = d[i + 2]; mask[j] = (r > 100 && r - b > 40 && r > g + 12 && g > b && df > 50) ? 1 : 0;
+        if ((j % 3) === 0 && ((j / OW | 0) % 3) === 0) { gl += df; gn++; }
+      }
+      gl = gl / gn / 3;
+      // biggest moving orange blob = the ball
+      stamp++; let best = null;
+      for (let j = 0; j < N; j++) {
+        if (!mask[j] || seen[j] === stamp) continue;
+        let h = 0, tl = 0, sx = 0, sy = 0, n = 0; q[tl++] = j; seen[j] = stamp;
+        while (h < tl) { const c = q[h++], x = c % OW, y = c / OW | 0; sx += x; sy += y; n++;
+          if (x > 0 && mask[c - 1] && seen[c - 1] !== stamp) { seen[c - 1] = stamp; q[tl++] = c - 1; }
+          if (x < OW - 1 && mask[c + 1] && seen[c + 1] !== stamp) { seen[c + 1] = stamp; q[tl++] = c + 1; }
+          if (y > 0 && mask[c - OW] && seen[c - OW] !== stamp) { seen[c - OW] = stamp; q[tl++] = c - OW; }
+          if (y < OH - 1 && mask[c + OW] && seen[c + OW] !== stamp) { seen[c + OW] = stamp; q[tl++] = c + OW; } }
+        if (n >= 12 && (!best || n > best[2])) best = [sx / n, sy / n, n];
+      }
+      const nets = NB.map(([x0, x1, y0, y1]) => { let t2 = 0, n2 = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { t2 += dd[y * OW + x]; n2++; } return n2 ? t2 / n2 / 3 : 0; });
+      rec.push([t, best, nets, gl]);
     }
-    prev = g; prevT = t; onProgress && onProgress(Math.min(1, t / total), shots);
+    prev = d; prevT = t; onProgress && onProgress(Math.min(1, t / total), []);
   };
   try {
     v.playbackRate = 2; await v.play();
@@ -1624,6 +1638,33 @@ async function scanShots(url, rim, zoom, onProgress, host) {
       else { const iv = setInterval(() => { if (v.ended || v.paused) { clearInterval(iv); res(); return; } sample(); }, 20); }
     });
   } finally { v.pause(); v.remove(); }
+  if (window.JM_TEST) window.JM_TEST.last = { rec, tx, ty, RS };
+  return judgeShots(rec, tx, ty, RS);
+}
+if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a) }; // test hook, test mode only
+function judgeShots(rec, tx, ty, RS) {
+  const near = rec.filter(r => r[1] && Math.abs(r[1][0] - tx) < RS[1] * 2.5 && Math.abs(r[1][1] - ty) < RS[1] * 2.5).map(r => r[1][2]).sort((a, b) => a - b);
+  const diam = near.length ? 2 * Math.sqrt(near[near.length >> 1] / Math.PI) : 0.5 * RS[1] / 1.3;
+  const R = diam * 2.6; let si = 0; RS.forEach((x, i) => { if (Math.abs(R - x) < Math.abs(R - RS[si])) si = i; });
+  const T = rec.map(r => r[0]), NV = rec.map(r => Math.max(0, r[2][si] - r[3]));
+  const ar = rec.filter(r => r[1]).map(r => r[1][2]).sort((x, y) => x - y), arLow = ar.slice(0, Math.max(1, Math.floor(ar.length * 0.7)));
+  const aMax = (arLow.length ? (arLow.length % 2 ? arLow[arLow.length >> 1] : (arLow[arLow.length / 2 - 1] + arLow[arLow.length / 2]) / 2) : 40) * 6; // a much bigger orange blob = someone close to the camera, not the ball at the rim
+  const pts = rec.filter(r => r[1] && (r[1][1] - ty) / R < 2.4 && r[1][2] < aMax).map(r => [r[0], (r[1][0] - tx) / R, (r[1][1] - ty) / R, r[1][2]]);
+  // Every moment the ball is at the rim, grouped into shots (bounces on the rim stay one shot).
+  const cl = []; for (const p2 of pts) { if (!(Math.abs(p2[1]) < 1.4 && p2[2] > -1.2 && p2[2] < 0.7)) continue; const last = cl[cl.length - 1]; if (last && p2[0] - last[last.length - 1][0] < 0.8) last.push(p2); else cl.push([p2]); }
+  const med = a2 => { const b2 = a2.slice().sort((x, y) => x - y), n2 = b2.length; return !n2 ? 0 : n2 % 2 ? b2[n2 >> 1] : (b2[n2 / 2 - 1] + b2[n2 / 2]) / 2; };
+  const shots = [];
+  for (const c of cl) {
+    const a0 = c[0][0], b0 = c[c.length - 1][0];
+    const ballA = near.length ? near[near.length >> 1] : 60; if (med(c.map(q2 => q2[3])) > ballA * 2.5) continue; // the blob at the rim is far too big: a player right in front of the camera, not a shot
+    const below = pts.filter(q2 => q2[0] >= b0 - 0.2 && q2[0] <= b0 + 0.9 && q2[2] > 0.9 && q2[2] < 2.4); if (!below.length) continue; // where the ball drops right after it leaves the rim; never dropped under it = not a shot
+    const bx = Math.abs(med(below.map(q2 => q2[1])));
+    let k0 = T.findIndex(t => t >= a0 - 0.3); if (k0 < 0) k0 = T.length;
+    const base = med(NV.slice(Math.max(0, k0 - 60), k0)), seg = []; for (let i = k0; i < T.length && T[i] <= b0 + 1; i++) seg.push(Math.max(0, NV[i] - base));
+    let s5 = seg.length < 4 ? seg.reduce((x, y) => x + y, 0) : 0; for (let i = 0; i + 4 <= seg.length; i++) s5 = Math.max(s5, seg[i] + seg[i + 1] + seg[i + 2] + seg[i + 3]);
+    const made = (s5 >= 62 && bx < 0.5) || (s5 >= 95 && bx < 0.9);
+    shots.push({ t: +a0.toFixed(1), made });
+  }
   return shots;
 }
 // A drill you filmed with the phone's own camera: tap the rim on a frame, Jamoja counts every shot, then you check them.
@@ -1633,7 +1674,7 @@ function countFromVideo(d, file, opt = {}) {
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="rv-vw"><video class="rv-v" src="${url}" playsinline muted controls preload="auto"></video></div>
     <div class="rv-p"><p class="cam-msg">Scrub to a frame where you can see the hoop, then tap <b>Tap the rim</b>.</p><div class="bar" hidden><b class="rsb"></b></div></div>
-    <div class="rv-nav"><button class="btn g" data-zoom>Zoom 1x</button><button class="btn" data-pick>Tap the rim</button></div>`;
+    <div class="rv-nav"><button class="btn" data-pick>Tap the rim</button></div>`;
   const v = el.querySelector('video'), msg = el.querySelector('.cam-msg');
   const close = () => { el.remove(); document.documentElement.style.overflow = ''; opt.onClose && opt.onClose(); };
   el.addEventListener('click', async e => {
