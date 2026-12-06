@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261206c';
-import * as R from './rec.js?v=20261206c';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206c';
+import * as E from './engine.js?v=20261206d';
+import * as R from './rec.js?v=20261206d';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206d';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206c';
+const APP_V = '20261206d';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1060,7 +1060,7 @@ function drillRun(d, pb, opt = {}) {
 function camDrill(d, opt = {}) {
   track('cam_drill_open', { d: d.id });
   const el = document.createElement('div'); el.className = 'rv dr cam'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
-  let stream = null, rec = null, buf = [], st = 'setup', rim = null, prev = null, makes = 0, att = 0, marks = [], t0 = 0, T = null, S = null, lastMake = -1e9, note = '', moved = 0, ev0 = 0, lastEv = -1e9;
+  let stream = null, rec = null, buf = [], st = 'setup', rim = null, prev = null, makes = 0, att = 0, marks = [], t0 = 0, T = null, S = null, lastMake = -1e9, note = '', moved = 0, ev0 = 0, lastEv = -1e9, netBase = 0, aboveBase = 0, liveShots = [];
   const SHOTS_D = d.kind === 'shots', per = d.spots ? d.n / d.spots.length : 0, spot = () => d.spots ? d.spots[Math.min(d.spots.length - 1, Math.floor(att / per))] : '';
   const stopAll = () => { clearInterval(T); clearInterval(S); try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* stopped */ } if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); };
   const kill = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
@@ -1068,7 +1068,7 @@ function camDrill(d, opt = {}) {
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="cam-vw"><video playsinline muted autoplay></video><div class="cam-ring" hidden></div><div class="cam-hud" hidden><div class="dr-big cam-t"></div><div class="cam-sp"></div><div class="cam-n">0</div><div class="cam-l">makes</div></div><div class="cam-flash" hidden>BUCKET</div></div>
-    <div class="cam-p"><p class="cam-msg">${opt.banner ? opt.banner + '<br>' : ''}Prop your phone so it sees the whole hoop. Then <b>tap the rim</b> on the screen.</p>${opt.tapBackup ? '<button class="cam-alt" data-tap>No camera handy? Count with taps</button>' : ''}
+    <div class="cam-p"><p class="cam-msg">${opt.banner ? opt.banner + '<br>' : ''}Prop your phone so it sees the whole hoop. Then <b>tap the rim</b> on the screen.</p>${opt.tapBackup ? '<button class="cam-alt" data-tap>No camera handy? Count with taps</button>' : ''}${SHOTS_D && !opt.onSaved ? '<label class="cam-alt" style="display:inline-flex;align-items:center;min-height:44px">Already filmed it? Use a video<input type="file" accept="video/*" data-upv hidden></label>' : ''}
     <div class="rv-nav"><button class="btn" data-go disabled>Start${SHOTS_D ? ` · ${d.n} shots` : ' ' + mmss(d.secs)}</button></div></div>`;
   const v = el.querySelector('video'), msg = el.querySelector('.cam-msg'), go = el.querySelector('[data-go]');
   const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -1078,6 +1078,7 @@ function camDrill(d, opt = {}) {
     catch (e) { msg.innerHTML = 'Jamoja needs the camera for camera battles. Allow camera access in your browser settings, then try again.'; }
   };
   openCam();
+  const upv = el.querySelector('[data-upv]'); if (upv) upv.onchange = () => { const f = upv.files && upv.files[0]; if (!f) return; LIVE_OV.delete(kill); kill(); countFromVideo(d, f, opt); };
   // Flip between the back camera and the front (selfie) camera, so you can see yourself on screen. Only before you start.
   const flip = document.createElement('button'); flip.className = 'cam-flip'; flip.type = 'button'; flip.setAttribute('aria-label', 'Flip camera'); flip.textContent = '⟲ Flip';
   el.querySelector('.cam-vw').appendChild(flip);
@@ -1114,25 +1115,40 @@ function camDrill(d, opt = {}) {
     const type = rec.mimeType || 'video/webm';
     const blob = await new Promise(ok => { rec.onstop = () => ok(new Blob(buf, { type })); rec.stop(); });
     stream.getTracks().forEach(t => t.stop()); R.keepAwake(false);
-    const secs = Math.round((Date.now() - t0) / 1000); let saveA = null;
-    try {
-      const key = `${ME.id}/drills/${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`;
-      // Never lose the score: if the proof video can't upload (too big, bad signal), keep the result as unverified and let the player save the video to the phone.
-      let up = blob.size < 49 * 1048576; if (up) { try { await Promise.race([storage.upload(key, blob, type.split(';')[0]), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 25000))]); } catch (e2) { up = false; } } // never hang on a slow upload: after 25s keep the score and offer the video
-      if (!up) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `jamoja-${d.id}-${makes}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; a.className = 'btn w g'; a.style.marginBottom = '8px'; a.textContent = 'Save proof video to phone'; saveA = a; }
-      const r = await drills.add({ drill_id: d.id, makes, attempts: SHOTS_D ? att : makes, secs, verified: up, video_path: up ? key : null, marks: marks.map(x => +x.toFixed(1)) });
-      track('cam_drill_done', { d: d.id, makes, moved });
-      note = opt.onSaved ? await opt.onSaved(r) : '';
-    } catch (e) { note = 'Could not save: ' + esc(e.message); }
-    st = 'done';
-    el.querySelector('.cam-vw').innerHTML = `<div class="dr-body dr-live"><div class="dr-res"><span class="dr-new">${ic('cam')} CAMERA COUNTED</span><div class="dr-big">${SHOTS_D ? `${makes}/${att}` : makes}</div><div class="dr-score">${SHOTS_D ? `${pctOf(makes, att)}% shooting` : `makes in ${secs} seconds`}</div>${moved > 25 ? '<p class="mu">The camera moved during the drill. Your opponent can check the video.</p>' : ''}${note ? `<div class="dr-note">${note}</div>` : ''}</div></div>`;
-    el.querySelector('.cam-p').innerHTML = '<div class="rv-nav"><button class="btn" data-x>Done</button></div>'; if (saveA) el.querySelector('.cam-p').prepend(saveA);
+    const secs = Math.round((Date.now() - t0) / 1000), url = URL.createObjectURL(blob);
+    // Film first, count after: study the whole recording frame by frame around the rim, then the player checks every shot.
+    el.querySelector('.cam-p').innerHTML = '<div class="bar"><b class="rsb"></b></div><p class="cam-msg rst">Counting your shots from the video… keep this screen open.</p>';
+    let found = null;
+    try { found = await scanShots(url, rim, zoom, (p2, sh) => { const bb = el.querySelector('.rsb'); if (bb) bb.style.width = (p2 * 100) + '%'; const tt = el.querySelector('.rst'); if (tt) tt.textContent = `Counting your shots… ${Math.round(p2 * 100)}% · ${sh.filter(x => x.made).length}/${sh.length} so far`; }, el.querySelector('.cam-vw')); }
+    catch (e) { found = null; }
+    if (!found) found = liveShots; // couldn't study the file: fall back to what the live counter saw
+    track('cam_drill_scanned', { d: d.id, live: liveShots.length, found: found.length });
+    LIVE_OV.delete(kill); el.remove(); document.documentElement.style.overflow = '';
+    let saveA = null;
+    reviewShots(d, url, found, {
+      onCancel: () => opt.onClose && opt.onClose(),
+      onDone: () => opt.onClose && opt.onClose(),
+      onSave: async list => {
+        const mk = list.filter(x => x.made).length, at2 = list.length;
+        try {
+          const key = `${ME.id}/drills/${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`;
+          // Never lose the score: if the proof video can't upload (too big, slow signal), keep the result unverified and offer the video to the phone.
+          let up = blob.size < 49 * 1048576; if (up) { try { await Promise.race([storage.upload(key, blob, type.split(';')[0]), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 25000))]); } catch (e2) { up = false; } }
+          if (!up) { const a2 = document.createElement('a'); a2.href = url; a2.download = `jamoja-${d.id}-${mk}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; a2.className = 'btn g'; a2.textContent = 'Save video to phone'; saveA = a2; }
+          const r = await drills.add({ drill_id: d.id, makes: mk, attempts: SHOTS_D ? at2 : mk, secs, verified: up, video_path: up ? key : null, marks: list.map(x => x.made ? x.t : -Math.max(0.1, x.t)) });
+          track('cam_drill_done', { d: d.id, makes: mk, att: at2, moved });
+          const n2 = opt.onSaved ? await opt.onSaved(r) : '';
+          return (up ? '' : 'Saved. The video was too big to upload here, so this one is unverified. ') + (n2 || '');
+        } catch (e) { return 'Could not save: ' + esc(e.message); }
+      },
+      get saveA() { return saveA; }
+    });
   };
   el.addEventListener('click', e => {
     if (e.target.closest('a[download]')) return;
     if (e.target.closest('a')) { stopAll(); el.remove(); document.documentElement.style.overflow = ''; return; }
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.x !== undefined) { if (st === 'saving') return; if (st === 'run') { if (!confirmIn(b)) return; if (makes || att) return finish(); } return close(); } // stopping early saves what the camera counted
+    if (b.dataset.x !== undefined) { if (st === 'saving') return; if (st === 'run') { if (b.closest('.cam-p')) return finish(); if (!confirmIn(b)) return; } return close(); } // Done: count every shot from the recording; the X still asks before throwing a session away
     if (b.dataset.tap !== undefined) { stopAll(); el.remove(); document.documentElement.style.overflow = ''; return opt.tapBackup(); }
     if (b.dataset.go !== undefined && st === 'setup' && rim && stream) {
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'], type = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
@@ -1140,14 +1156,14 @@ function camDrill(d, opt = {}) {
       buf = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) buf.push(ev.data); }; rec.start(1000);
       st = 'run'; t0 = Date.now(); R.keepAwake(true); flip.hidden = true; zb.hidden = true; boxEl.hidden = true;
       el.querySelector('.cam-hud').hidden = false; el.querySelector('.cam-ring').classList.add('live');
-      el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">${opt.target != null ? `Beat <b>${opt.target}</b>. ` : ''}Counting makes. Phone stays still.</p><div class="rv-nav"><button class="btn g" data-x>Stop and save</button></div>`;
+      el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">${opt.target != null ? `Beat <b>${opt.target}</b>. ` : ''}Recording. Shoot your ${SHOTS_D ? d.n + ' shots' : 'drill'}, then tap Done. Jamoja counts every shot from the video after.</p><div class="rv-nav"><button class="btn" data-x>Done, count my shots</button></div>`;
       const hud = () => { el.querySelector('.cam-n').textContent = makes; if (SHOTS_D) { el.querySelector('.cam-t').textContent = `${att}/${d.n}`; el.querySelector('.cam-sp').textContent = spot(); } };
       const tick = () => { if (SHOTS_D) { hud(); return; } const left = d.secs - Math.floor((Date.now() - t0) / 1000); el.querySelector('.cam-t').textContent = mmss(left); if (left <= 3 && left > 0) { try { navigator.vibrate && navigator.vibrate(40); } catch (er) { /* none */ } } if (left <= 0) finish(); };
       const flash = (txt, miss) => { const f = el.querySelector('.cam-flash'); f.textContent = txt; f.classList.toggle('miss', !!miss); f.hidden = false; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
       const shot = made => { // one attempt decided
-        const tt = (Date.now() - t0) / 1000; if (made) { makes++; marks.push(tt); } att += SHOTS_D ? 1 : 0;
+        const tt = (Date.now() - t0) / 1000; liveShots.push({ t: +tt.toFixed(1), made }); if (made) { makes++; marks.push(tt); } att += SHOTS_D ? 1 : 0;
         flash(made ? 'BUCKET' : 'MISS', !made); try { navigator.vibrate && navigator.vibrate(made ? 30 : 10); } catch (er) { /* none */ }
-        hud(); if (SHOTS_D && att >= d.n) setTimeout(finish, 600);
+        hud();
       };
       tick(); T = setInterval(tick, 250);
       S = setInterval(() => {
@@ -1161,10 +1177,11 @@ function camDrill(d, opt = {}) {
           let gl = 0; for (let k = 0; k < 14400; k += 7) gl += Math.abs(g[k] - prev[k]); gl /= 2057; const still = gl < 6;
           if (gl > 8) moved++;
           // Ball arrives just above the rim, then the net moves = make. Ball arrives and the net stays still for 1.4 s = miss. (Tuned on real footage.)
-          const above = diff(g, prev, box(X - 8, Y - 7, 16, 7)), swish = still && net - 1.5 * board > 16, arrive = still && above > 8;
+          const above = diff(g, prev, box(X - 8, Y - 7, 16, 7)), nv = net - 1.5 * board, swish = still && nv - netBase > 16, arrive = still && above - aboveBase > 8;
+          if (!ev0) { netBase = netBase * 0.92 + Math.max(0, nv) * 0.08; aboveBase = aboveBase * 0.92 + above * 0.08; } // wind: compare to the net's recent normal sway
           if (ev0 && swish) { ev0 = 0; lastEv = now2; lastMake = now2; shot(true); }
           else if (ev0 && now2 - ev0 > 1400) { ev0 = 0; lastEv = now2; if (SHOTS_D) shot(false); }
-          else if (!ev0 && swish && now2 - lastMake > 1300 && now2 - lastEv > 900) { lastEv = now2; lastMake = now2; shot(true); }
+          else if (!ev0 && still && nv - netBase > 29 && now2 - lastMake > 1300 && now2 - lastEv > 900) { lastEv = now2; lastMake = now2; shot(true); }
           else if (!ev0 && arrive && now2 - lastEv > 1500) ev0 = now2;
         }
         prev = g;
@@ -1360,7 +1377,7 @@ async function liveRoom(id) {
 // Watch a camera drill's proof video, with every counted make marked.
 function watchProof(r, who) {
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
-  const m = Array.isArray(r.marks) ? r.marks : [];
+  const m = (Array.isArray(r.marks) ? r.marks : []).filter(x => x > 0);
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(who)}: ${r.makes} makes</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="rv-vw"><video class="rv-v" src="${esc(storage.url(r.video_path))}" playsinline controls autoplay></video></div>
     <div class="rv-p"><div class="rv-l">Counted makes <span class="mu">(tap to jump)</span></div><div class="rv-c">${m.map((t, i) => `<button class="chip" data-t="${t}">#${i + 1} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</button>`).join('') || '<span class="mu">None</span>'}</div></div>`;
@@ -1423,7 +1440,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206c');
+    const S = await import('./spot.js?v=20261206d');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1449,7 +1466,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206c');
+  const S = await import('./spot.js?v=20261206d');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1559,6 +1576,123 @@ async function scanRim(url, rim, dur, onProgress, host) {
     });
   } finally { v.pause(); v.remove(); }
   return hits;
+}
+// ---------- Drills, film first and count after: study the whole video (no rush, every frame) around the rim, then let the player check every shot.
+// Same make/miss rule as the live counter: the ball arrives just above the rim, then the net moves = make; it arrives and the net stays still = miss.
+function rimCrop(vw, vh, rim, zoom = 1) {
+  const cw = Math.min(vw, vh * 16 / 9) / zoom, ch = cw * 9 / 16;
+  const x0 = Math.max(0, Math.min(vw - cw, rim.x * vw - cw / 2)), y0 = Math.max(0, Math.min(vh - ch, rim.y * vh - ch * 0.6));
+  return { x0, y0, cw, ch, X: (rim.x * vw - x0) / cw * 160, Y: (rim.y * vh - y0) / ch * 90 };
+}
+const SHOT_CFG = { step: 0.08, still: 6, swish: 16, arrive: 8, missWin: 1.4, makeGap: 1.3, evGap: 0.9, arriveGap: 1.5 };
+async function scanShots(url, rim, zoom, onProgress, host) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
+  v.className = 'rimvid'; (host || document.body).append(v);
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('this video format')); setTimeout(res, 8000); });
+  if (!isFinite(v.duration)) { // recordings from some browsers don't know their own length until you seek to the end
+    v.currentTime = 1e7; await new Promise(res => { v.ondurationchange = () => isFinite(v.duration) && res(); setTimeout(res, 4000); });
+    v.currentTime = 0; await new Promise(res => { v.onseeked = res; setTimeout(res, 2000); });
+  }
+  const C = rimCrop(v.videoWidth || 1280, v.videoHeight || 720, rim, zoom), X = C.X, Y = C.Y, K = SHOT_CFG;
+  const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const bx = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) });
+  const NET = bx(X - 6, Y - 1, 12, 11), BOARD = bx(X - 12, Y - 14, 24, 11), ABOVE = bx(X - 8, Y - 7, 16, 7);
+  const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * 160 + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
+  const shots = []; let prev = null, prevT = -1, ev0 = 0, lastEv = -1e9, lastMake = -1e9, netBase = 0, aboveBase = 0; const total = v.duration || 1;
+  const sample = () => {
+    const t = v.currentTime; if (prev && t - prevT < K.step) return;
+    cx.drawImage(v, C.x0, C.y0, C.cw, C.ch, 0, 0, 160, 90); const d = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
+    for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+    if (prev && t - prevT < 0.3) {
+      let gl = 0; for (let k = 0; k < 14400; k += 7) gl += Math.abs(g[k] - prev[k]); gl /= 2057; const still = gl < K.still;
+      const net = diff(g, prev, NET), board = diff(g, prev, BOARD), above = diff(g, prev, ABOVE);
+      // Wind keeps a net swaying, so judge net motion against its own recent normal, and trust a make most when the ball was seen arriving first.
+      const nv = net - 1.5 * board, swish = still && nv - netBase > K.swish, arrive = still && above - aboveBase > K.arrive;
+      if (!ev0) { netBase = netBase * 0.92 + Math.max(0, nv) * 0.08; aboveBase = aboveBase * 0.92 + above * 0.08; }
+      if (ev0 && swish) { ev0 = 0; lastEv = t; lastMake = t; shots.push({ t: +t.toFixed(1), made: true }); }
+      else if (ev0 && t - ev0 > K.missWin) { shots.push({ t: +ev0.toFixed(1), made: false }); ev0 = 0; lastEv = t; }
+      else if (!ev0 && still && nv - netBase > K.swish * 1.8 && t - lastMake > K.makeGap && t - lastEv > K.evGap) { lastEv = t; lastMake = t; shots.push({ t: +t.toFixed(1), made: true }); }
+      else if (!ev0 && arrive && t - lastEv > K.arriveGap) ev0 = t;
+    }
+    prev = g; prevT = t; onProgress && onProgress(Math.min(1, t / total), shots);
+  };
+  try {
+    v.playbackRate = 2; await v.play();
+    await new Promise(res => {
+      v.onended = res;
+      if (v.requestVideoFrameCallback) { const tick = () => { if (v.ended) return; sample(); v.requestVideoFrameCallback(tick); }; v.requestVideoFrameCallback(tick); }
+      else { const iv = setInterval(() => { if (v.ended || v.paused) { clearInterval(iv); res(); return; } sample(); }, 20); }
+    });
+  } finally { v.pause(); v.remove(); }
+  return shots;
+}
+// A drill you filmed with the phone's own camera: tap the rim on a frame, Jamoja counts every shot, then you check them.
+function countFromVideo(d, file, opt = {}) {
+  const el = document.createElement('div'); el.className = 'rv dr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const url = URL.createObjectURL(file); let zoom = 1;
+  el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="rv-vw"><video class="rv-v" src="${url}" playsinline muted controls preload="auto"></video></div>
+    <div class="rv-p"><p class="cam-msg">Scrub to a frame where you can see the hoop, then tap <b>Tap the rim</b>.</p><div class="bar" hidden><b class="rsb"></b></div></div>
+    <div class="rv-nav"><button class="btn g" data-zoom>Zoom 1x</button><button class="btn" data-pick>Tap the rim</button></div>`;
+  const v = el.querySelector('video'), msg = el.querySelector('.cam-msg');
+  const close = () => { el.remove(); document.documentElement.style.overflow = ''; opt.onClose && opt.onClose(); };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) return close();
+    if (b.dataset.zoom !== undefined) { zoom = zoom === 1 ? 1.5 : zoom === 1.5 ? 2 : zoom === 2 ? 3 : 1; b.textContent = `Zoom ${zoom}x`; return; }
+    if (b.dataset.pick !== undefined) {
+      if (!v.videoWidth) return toast('Wait for the video to load.');
+      v.pause(); const ov = document.createElement('canvas'); ov.width = v.videoWidth; ov.height = v.videoHeight; ov.getContext('2d').drawImage(v, 0, 0, ov.width, ov.height);
+      ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:4;background:#000'; el.querySelector('.rv-vw').append(ov); msg.innerHTML = '<b>Tap the rim</b> on the picture.';
+      ov.onclick = async ev => {
+        const r = ov.getBoundingClientRect(), sc = Math.min(r.width / ov.width, r.height / ov.height), ox = (r.width - ov.width * sc) / 2, oy = (r.height - ov.height * sc) / 2;
+        const rim = { x: (ev.clientX - r.left - ox) / (ov.width * sc), y: (ev.clientY - r.top - oy) / (ov.height * sc) }; if (rim.x < 0 || rim.x > 1 || rim.y < 0 || rim.y > 1) return;
+        ov.remove(); el.querySelector('.rv-nav').innerHTML = ''; el.querySelector('.bar').hidden = false;
+        let found = [];
+        try { found = await scanShots(url, rim, zoom, (p2, sh) => { el.querySelector('.rsb').style.width = (p2 * 100) + '%'; msg.textContent = `Counting your shots… ${Math.round(p2 * 100)}% · ${sh.filter(x => x.made).length}/${sh.length} so far. Keep this screen open.`; }, el.querySelector('.rv-vw')); }
+        catch (err) { toast('Could not read this video: ' + (err.message || err)); }
+        track('video_drill_scanned', { d: d.id, found: found.length });
+        el.remove(); document.documentElement.style.overflow = '';
+        reviewShots(d, url, found, {
+          onCancel: () => opt.onClose && opt.onClose(), onDone: () => opt.onClose && opt.onClose(),
+          onSave: async list => {
+            const mk = list.filter(x => x.made).length;
+            try { const r2 = await drills.add({ drill_id: d.id, makes: mk, attempts: list.length, secs: Math.round(v.duration || 0), verified: false, video_path: null, marks: list.map(x => x.made ? x.t : -Math.max(0.1, x.t)) }); return opt.onSaved ? await opt.onSaved(r2) : ''; }
+            catch (err) { return 'Could not save: ' + esc(err.message); }
+          }
+        });
+      };
+    }
+  });
+}
+// Check every shot: tap a shot to watch it, tap again to flip make or miss, add one the camera missed. This doubles as film study.
+function reviewShots(d, url, shots, opt) {
+  const el = document.createElement('div'); el.className = 'rv dr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  let list = shots.slice().sort((a, b) => a.t - b.t), cur = -1;
+  const mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}: check your shots</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="rv-vw"><video class="rv-v" src="${url}" playsinline controls></video></div>
+    <div class="rv-p"><div class="rs-tot"></div><p class="mu" style="margin:4px 0 8px;font-size:13px">Tap a shot to watch it. Tap it again to switch make or miss. Long-press to remove it.</p><div class="rv-c rs-list"></div>
+    <button class="btn s g" data-addm type="button" style="margin-top:10px">+ Add a make here</button> <button class="btn s g" data-addx type="button" style="margin-top:10px">+ Add a miss here</button></div>
+    <div class="rv-nav"><button class="btn" data-save>Save</button></div>`;
+  const v = el.querySelector('video');
+  const draw = () => {
+    const mk = list.filter(x => x.made).length;
+    el.querySelector('.rs-tot').innerHTML = `<b style="font:400 40px/1 'Bebas Neue',Impact,sans-serif">${mk}/${list.length}</b> <span class="mu">${list.length ? Math.round(mk / list.length * 100) + '%' : ''} ${d.kind === 'shots' && list.length !== d.n ? `· drill is ${d.n} shots` : ''}</span>`;
+    el.querySelector('.rs-list').innerHTML = list.map((x, i) => `<button class="chip ${x.made ? 'on' : ''} ${i === cur ? 'me' : ''}" data-i="${i}">#${i + 1} ${mm(x.t)} ${x.made ? 'MAKE' : 'miss'}</button>`).join('') || '<span class="mu">No shots found. Play the video and add them.</span>';
+  };
+  let pressT = null;
+  el.addEventListener('pointerdown', e => { const b = e.target.closest('[data-i]'); if (!b) return; pressT = setTimeout(() => { list.splice(+b.dataset.i, 1); cur = -1; pressT = 'done'; draw(); }, 650); });
+  el.addEventListener('pointerup', () => { if (pressT && pressT !== 'done') clearTimeout(pressT); });
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x !== undefined) { if (!confirmIn(b)) return; el.remove(); document.documentElement.style.overflow = ''; return opt.onCancel && opt.onCancel(); }
+    if (b.dataset.i !== undefined) { if (pressT === 'done') { pressT = null; return; } const i = +b.dataset.i; if (i === cur) list[i].made = !list[i].made; else { cur = i; v.currentTime = Math.max(0, list[i].t - 2.5); v.play().catch(() => {}); } draw(); return; }
+    if (b.dataset.addm !== undefined || b.dataset.addx !== undefined) { list.push({ t: +v.currentTime.toFixed(1), made: b.dataset.addm !== undefined }); list.sort((a, c) => a.t - c.t); draw(); return; }
+    if (b.dataset.save !== undefined) { b.disabled = true; b.textContent = 'Saving…'; const note = await opt.onSave(list); el.querySelector('.rv-p').innerHTML = `<div class="dr-res"><span class="dr-new">${ic('cam')} COUNTED FROM YOUR VIDEO</span><div class="dr-big">${list.filter(x => x.made).length}/${list.length}</div>${note ? `<p class="dr-note">${note}</p>` : ''}</div>`; el.querySelector('.rv-nav').innerHTML = `${opt.saveA ? '' : ''}<button class="btn" data-done>Done</button>`; if (opt.saveA) el.querySelector('.rv-nav').prepend(opt.saveA); return; }
+    if (b.dataset.done !== undefined) { el.remove(); document.documentElement.style.overflow = ''; return opt.onDone && opt.onDone(); }
+  });
+  draw();
 }
 // The run's highlight tape: every play back to back, credited to whoever made it.
 function playTape(g, list, ps) {

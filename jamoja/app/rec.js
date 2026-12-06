@@ -1,7 +1,7 @@
 // Film in Jamoja: full-screen camera with a Bucket button.
 // Records in parts (a new part every few minutes) and saves each part on the phone as soon as it ends,
 // so a long run never becomes one giant file and nothing is lost if the browser closes.
-import { local } from './db.js?v=20261206c';
+import { local } from './db.js?v=20261206d';
 
 const PART_SECONDS = 120;
 const CHECKPOINT_SECONDS = 20;
@@ -30,7 +30,7 @@ export function record(opts = {}) {
     el.className = 'rec';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Film in Jamoja');
     el.innerHTML = `<video playsinline muted autoplay></video>
-      <button class="rx" id="rx" aria-label="Exit">✕</button>
+      <button class="rx" id="rx" aria-label="Exit">✕</button><button class="rflip" id="rflip" type="button" aria-label="Flip camera">⟲ Flip</button>
       <div class="rtop"><span class="rdot" id="rdot"></span><b id="rt">0:00</b><span id="rst" class="mu">Ready</span></div>
       ${opts.live ? `<div class="rlive" id="rlive" hidden>● LIVE</div>` : ''}${opts.title ? `<div class="rtitle">${opts.title.replace(/[<>&]/g, '')}</div>` : ''}
       <div class="rhint" id="rh">Prop the phone so it sees the hoop. <b>Tap the rim</b> to turn on Auto Bucket, then press ${opts.live ? 'Go live' : 'Start'}.</div>
@@ -71,6 +71,7 @@ export function record(opts = {}) {
       $('rgo').hidden = st === 'rec'; $('rgo').textContent = st === 'paused' ? 'RESUME' : opts.live ? 'GO LIVE' : 'START';
       $('bk').hidden = st !== 'rec'; $('pz').hidden = st !== 'rec'; $('rwarm').hidden = !(st === 'rec' && rim);
       $('rs').hidden = !(st === 'rec' || parts.length || st === 'paused');
+      if ($('rflip')) $('rflip').hidden = st === 'rec' || parts.length > 0;
     };
 
     let partId = '', lastCheck = 0;
@@ -185,6 +186,13 @@ export function record(opts = {}) {
     const ready = () => { $('rgo').disabled = false; };
     vid.onloadedmetadata = ready;
     vid.srcObject = stream;
+    // Flip between back and front camera before you start (a recording can't switch cameras midway).
+    let facing = 'environment';
+    $('rflip').onclick = async () => {
+      if (recording() || parts.length) return;
+      facing = facing === 'environment' ? 'user' : 'environment';
+      try { const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: opts.live ? 960 : 1280 }, height: { ideal: opts.live ? 540 : 720 }, frameRate: { ideal: 30 } }, audio: true }); stream.getTracks().forEach(t => t.stop()); stream = s2; vid.srcObject = stream; vid.play().catch(() => {}); rim = null; $('rring').hidden = true; $('rauto').hidden = true; } catch (e) { facing = facing === 'environment' ? 'user' : 'environment'; }
+    };
     setTimeout(ready, 1500);
     setUI('ready');
   });
