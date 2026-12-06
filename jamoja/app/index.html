@@ -171,7 +171,7 @@ input[type=search].t{-webkit-appearance:none;appearance:none}
 .rec .rx{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:3;width:44px;height:44px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:20px}
 .rdot.off{background:#777;animation:none}
 .bucket.start{background:#fff;color:#0a0a0b}
-.rtitle{position:absolute;top:calc(64px + env(safe-area-inset-top));left:16px;right:70px;font:24px var(--hd);color:#fff;text-shadow:0 1px 4px #000}
+.rtitle{position:relative;margin:0 16px 2px;font:22px/1.1 var(--hd);color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rsheet{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:4;background:var(--p);border:1px solid var(--ln);border-radius:18px;padding:16px}
 nav.bn .film span{background:#2a2a2e;color:var(--ink);border:1px solid var(--ln)}nav.bn .film.on span{background:var(--o);color:#0a0a0b;border-color:var(--o)}
 .ptabs{display:flex;border-bottom:1px solid var(--ln);margin:22px -16px 2px;position:sticky;top:var(--topH);background:var(--bg,#0a0a0b);z-index:5}.ptabs button{flex:1;background:none;border:0;color:var(--mu);font-weight:700;padding:12px 4px;border-bottom:3px solid transparent;font-size:14px}.ptabs button.on{color:var(--ink);border-color:var(--o)}.ptabs span{color:var(--mu);font-weight:500;margin-left:2px}
@@ -423,9 +423,9 @@ h2{margin:var(--s5) 0 var(--s3)}
 .cam-flip{position:absolute;top:10px;right:10px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
 .cam-zoom{position:absolute;left:10px;bottom:10px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:var(--o);color:#fff;font:700 15px Inter,system-ui,sans-serif}
 .cam-box{position:absolute;z-index:3;border:2px dashed rgba(255,90,31,.9);border-radius:8px;pointer-events:none}
-.rflip{position:absolute;top:calc(env(safe-area-inset-top) + 64px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
+.rflip{position:absolute;top:calc(env(safe-area-inset-top) + 160px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
 .cam.rec-only .cam-n,.cam.rec-only .cam-l,.cam.rec-only .cam-sp{display:none}
-.sbd-btn{position:absolute;top:calc(env(safe-area-inset-top) + 116px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
+.sbd-btn{position:absolute;top:calc(env(safe-area-inset-top) + 212px);right:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px Inter,system-ui,sans-serif}
 .sbd{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 64px);z-index:6;display:flex;align-items:stretch;gap:2px;background:rgba(10,10,11,.85);border-radius:12px;overflow:hidden;border:1px solid #333}
 .sbd-t{display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:44px;cursor:pointer}.sbd-n{font:400 18px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;color:#ddd;max-width:90px;overflow:hidden;white-space:nowrap}
 .sbd-s{font:400 30px/1 'Bebas Neue',Impact,sans-serif;color:#fff;min-width:28px;text-align:center}.sbd-c{align-self:center;padding:0 8px;font:700 13px Inter,system-ui,sans-serif;color:var(--o)}
@@ -460,20 +460,24 @@ h2{margin:var(--s5) 0 var(--s3)}
 .mk4-t:active{transform:scale(.98)}
 .post .meta a.morepl{align-self:flex-start;margin-top:6px;padding:6px 12px;border-radius:999px;background:#ffffff1f;font:600 13px/1.2 var(--ui,inherit);text-transform:none;text-decoration:none;color:#fff}
 .post .meta b a{text-decoration:none}
+.cf textarea{border:1px solid var(--ln);background:var(--p2,#1a1a1d);border-radius:12px;color:var(--ink)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:36px 16px;margin-top:8px;border:1px dashed var(--ln);border-radius:18px}
+.empty b{font-size:17px}.empty p{margin:0 0 8px;max-width:280px}
+.empty-i{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:#ff5a1f1f;color:var(--o);margin-bottom:4px}.empty-i .ic{width:26px;height:26px}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261206j';
+<script>window.JM_V='20261206k';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261206j"></script>
-<script type="module" src="app.js?v=20261206j"></script>
+<script src="vendor/supabase.js?v=20261206k"></script>
+<script type="module" src="app.js?v=20261206k"></script>
 </body>
 </html>

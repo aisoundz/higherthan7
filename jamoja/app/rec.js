@@ -1,7 +1,7 @@
 // Film in Jamoja: full-screen camera with a Bucket button.
 // Records in parts (a new part every few minutes) and saves each part on the phone as soon as it ends,
 // so a long run never becomes one giant file and nothing is lost if the browser closes.
-import { local } from './db.js?v=20261206j';
+import { local } from './db.js?v=20261206k';
 
 const PART_SECONDS = 120;
 const CHECKPOINT_SECONDS = 20;
@@ -35,7 +35,7 @@ export function record(opts = {}) {
       <div class="sbd-pop" id="sbPop" hidden></div><div class="sbd-q" id="sbQ" hidden></div>
       <div class="rtop"><span class="rdot" id="rdot"></span><b id="rt">0:00</b><span id="rst" class="mu">Ready</span></div>
       ${opts.live ? `<div class="rlive" id="rlive" hidden>● LIVE</div>` : ''}${opts.title ? `<div class="rtitle">${opts.title.replace(/[<>&]/g, '')}</div>` : ''}
-      <div class="rhint" id="rh">Prop the phone so it sees the hoop. <b>Tap the rim</b> to turn on Auto Bucket, then press ${opts.live ? 'Go live' : 'Start'}.</div>
+      <div class="rhint" id="rh">Point the phone at the hoop. <b>Tap the rim</b> for Auto Bucket, then press ${opts.live ? 'Go live' : 'Start'}.</div>
       <div class="rring" id="rring" hidden></div><div class="rauto" id="rauto" hidden>AUTO BUCKET ON</div><button class="rwarm" id="rwarm" hidden>Warming up? Tap</button>
       <div class="rflash" id="rf">Play saved</div>
       <div class="rsheet" id="rsh" hidden></div>
@@ -181,7 +181,7 @@ export function record(opts = {}) {
       }
       prevPx = g;
     }, 100);
-    $('rgo').onclick = () => { $('rh').textContent = rim ? 'Recording. Auto Bucket is watching the rim.' : 'Recording. Tap BUCKET right after a big play (or tap the rim for Auto Bucket).'; startPart(); };
+    $('rgo').onclick = () => { $('rh').textContent = rim ? 'Recording. Auto Bucket is watching the rim.' : 'Recording. Tap BUCKET after a big play.'; startPart(); };
     $('rwarm').onclick = () => {
       warm = !warm; const b = $('rwarm'); b.classList.toggle('on', warm);
       b.textContent = warm ? 'WARMUPS · not counting. Tap at tip-off' : 'Warming up? Tap';

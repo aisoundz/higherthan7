@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261206j';
-import * as R from './rec.js?v=20261206j';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206j';
-import { PRO_LINK } from './config.js?v=20261206j';
+import * as E from './engine.js?v=20261206k';
+import * as R from './rec.js?v=20261206k';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206k';
+import { PRO_LINK } from './config.js?v=20261206k';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206j';
+const APP_V = '20261206k';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -461,7 +461,7 @@ async function openComments(art, kind, id, countEl) {
   const panel = art.nextElementSibling, cl = panel.querySelector('.cl');
   const draw = async () => {
     const list = await drawComments(cl, kind, id);
-    if (countEl) countEl.textContent = list.length;
+    if (countEl) countEl.textContent = list.length || '';
   };
   await draw();
   const cf = panel.querySelector('.cf');
@@ -570,7 +570,7 @@ async function alertsPage() {
   if (!list) return;
   await storage.prep(list.map(n => n.actor && n.actor.avatar).filter(Boolean));
   V.innerHTML = `<h1>Activity</h1>${installCard('activity')}${list.length ? list.map(n => `<a class="nrow ${n.read_at ? '' : 'new'}" href="${noteLink(n)}">${avatar(n.actor, 44)}<span><b>${esc(n.actor ? n.actor.name : 'Someone')}</b> ${esc((NOTE_TEXT[n.type] || (() => ''))(n))}<br><span class="mu">${ago(n.created_at)}</span></span></a>`).join('')
-    : `<p class="mu">Nothing yet. Post, film a run and follow your crew. When people 🔥, comment, follow or view your profile, it shows up here.</p>`}`;
+    : `<div class="empty"><span class="empty-i">${ic('flame')}</span><b>Nothing here yet</b><p class="mu">Fire, comments, follows and profile views show up here.</p><a class="btn" href="#/people">Find your crew</a></div>`}`;
   bindInstall();
   if (list.some(n => !n.read_at)) { await notes.readAll(ME.id).catch(() => {}); refreshBadge(); }
 }
@@ -1526,7 +1526,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206j');
+    const S = await import('./spot.js?v=20261206k');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1552,7 +1552,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206j');
+  const S = await import('./spot.js?v=20261206k');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
