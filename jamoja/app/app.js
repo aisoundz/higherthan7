@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261206b';
-import * as R from './rec.js?v=20261206b';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206b';
+import * as E from './engine.js?v=20261206c';
+import * as R from './rec.js?v=20261206c';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206c';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206b';
+const APP_V = '20261206c';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1110,7 +1110,7 @@ function camDrill(d, opt = {}) {
   const diff = (a, b, q) => { let t = 0, n = 0; for (let y = q.y0; y < q.y1; y++) for (let x = q.x0; x < q.x1; x++) { const i = y * 160 + x; t += Math.abs(a[i] - b[i]); n++; } return n ? t / n : 0; };
   const finish = async () => {
     if (st !== 'run') return; st = 'saving'; clearInterval(T); clearInterval(S);
-    el.querySelector('.cam-p').innerHTML = '<p class="cam-msg">Saving your proof video…</p>';
+    el.querySelector('.cam-p').innerHTML = '<p class="cam-msg">Saving your score and proof video. This can take up to 30 seconds.</p>';
     const type = rec.mimeType || 'video/webm';
     const blob = await new Promise(ok => { rec.onstop = () => ok(new Blob(buf, { type })); rec.stop(); });
     stream.getTracks().forEach(t => t.stop()); R.keepAwake(false);
@@ -1118,7 +1118,7 @@ function camDrill(d, opt = {}) {
     try {
       const key = `${ME.id}/drills/${Date.now()}.${/mp4/.test(type) ? 'mp4' : 'webm'}`;
       // Never lose the score: if the proof video can't upload (too big, bad signal), keep the result as unverified and let the player save the video to the phone.
-      let up = blob.size < 49 * 1048576; if (up) { try { await storage.upload(key, blob, type.split(';')[0]); } catch (e2) { up = false; } }
+      let up = blob.size < 49 * 1048576; if (up) { try { await Promise.race([storage.upload(key, blob, type.split(';')[0]), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 25000))]); } catch (e2) { up = false; } } // never hang on a slow upload: after 25s keep the score and offer the video
       if (!up) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `jamoja-${d.id}-${makes}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; a.className = 'btn w g'; a.style.marginBottom = '8px'; a.textContent = 'Save proof video to phone'; saveA = a; }
       const r = await drills.add({ drill_id: d.id, makes, attempts: SHOTS_D ? att : makes, secs, verified: up, video_path: up ? key : null, marks: marks.map(x => +x.toFixed(1)) });
       track('cam_drill_done', { d: d.id, makes, moved });
@@ -1423,7 +1423,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206b');
+    const S = await import('./spot.js?v=20261206c');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1449,7 +1449,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206b');
+  const S = await import('./spot.js?v=20261206c');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
