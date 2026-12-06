@@ -1,6 +1,6 @@
-import * as E from './engine.js?v=20261206a';
-import * as R from './rec.js?v=20261206a';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206a';
+import * as E from './engine.js?v=20261206b';
+import * as R from './rec.js?v=20261206b';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206b';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +25,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206a';
+const APP_V = '20261206b';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1081,7 +1081,21 @@ function camDrill(d, opt = {}) {
   // Flip between the back camera and the front (selfie) camera, so you can see yourself on screen. Only before you start.
   const flip = document.createElement('button'); flip.className = 'cam-flip'; flip.type = 'button'; flip.setAttribute('aria-label', 'Flip camera'); flip.textContent = '⟲ Flip';
   el.querySelector('.cam-vw').appendChild(flip);
-  flip.addEventListener('click', ev => { ev.stopPropagation(); if (st !== 'setup') return; facing = facing === 'environment' ? 'user' : 'environment'; rim = null; el.querySelector('.cam-ring').hidden = true; go.disabled = true; msg.innerHTML = 'Prop your phone so it sees the whole hoop. Then <b>tap the rim</b> on the screen.'; openCam(); });
+  flip.addEventListener('click', ev => { ev.stopPropagation(); if (st !== 'setup') return; facing = facing === 'environment' ? 'user' : 'environment'; rim = null; crop = null; zb.hidden = true; boxEl.hidden = true; el.querySelector('.cam-ring').hidden = true; go.disabled = true; msg.innerHTML = 'Prop your phone so it sees the whole hoop. Then <b>tap the rim</b> on the screen.'; openCam(); });
+  // The camera only studies a 16:9 window around the rim, at the rim's own scale. That keeps a far-away or portrait-framed hoop big enough
+  // to see the ball drop through the net. Zoom shrinks the window for hoops that are farther away.
+  let zoom = 1, crop = null; const zb = document.createElement('button'); zb.className = 'cam-zoom'; zb.type = 'button'; zb.hidden = true; el.querySelector('.cam-vw').appendChild(zb);
+  const boxEl = document.createElement('div'); boxEl.className = 'cam-box'; boxEl.hidden = true; el.querySelector('.cam-vw').appendChild(boxEl);
+  const setCrop = () => {
+    if (!rim || !v.videoWidth) return; const vw = v.videoWidth, vh = v.videoHeight;
+    const cw = Math.min(vw, vh * 16 / 9) / zoom, ch = cw * 9 / 16;
+    const x0 = Math.max(0, Math.min(vw - cw, rim.x * vw - cw / 2)), y0 = Math.max(0, Math.min(vh - ch, rim.y * vh - ch * 0.6));
+    crop = { x0, y0, cw, ch, X: (rim.x * vw - x0) / cw * 160, Y: (rim.y * vh - y0) / ch * 90 };
+    const r = v.getBoundingClientRect(), sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
+    Object.assign(boxEl.style, { left: ox + x0 * sc + 'px', top: oy + y0 * sc + 'px', width: cw * sc + 'px', height: ch * sc + 'px' }); boxEl.hidden = st !== 'setup';
+    zb.textContent = `Hoop far away? Zoom ${zoom}x`; zb.hidden = st !== 'setup';
+  };
+  zb.addEventListener('click', ev => { ev.stopPropagation(); zoom = zoom === 1 ? 1.5 : zoom === 1.5 ? 2 : zoom === 2 ? 3 : 1; setCrop(); msg.innerHTML = `Watching the box around the rim. Keep the rim and the net inside it. ${zoom > 1 ? 'Zoomed for a far hoop.' : ''}`; });
   // iPhone Safari does not send click events from a <video>, so listen for the tap on the camera box instead.
   el.querySelector('.cam-vw').addEventListener('pointerup', ev => {
     if (ev.target.closest('button')) return;
@@ -1089,6 +1103,7 @@ function camDrill(d, opt = {}) {
     const r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
     const nx = (ev.clientX - r.left - ox) / (vw * sc), ny = (ev.clientY - r.top - oy) / (vh * sc); if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
     rim = { x: nx, y: ny }; const ring = el.querySelector('.cam-ring'); ring.style.left = (ev.clientX - r.left) + 'px'; ring.style.top = (ev.clientY - r.top) + 'px'; ring.hidden = false;
+    setCrop();
     msg.innerHTML = 'Rim locked. Keep the phone still. The camera counts every make, so just hoop.'; go.disabled = false;
   });
   const box = (x0, y0, w, h) => ({ x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) });
@@ -1123,7 +1138,7 @@ function camDrill(d, opt = {}) {
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'], type = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
       try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 800000, audioBitsPerSecond: 48000 }); /* ~6 MB a minute, so a long drill stays under the 50 MB upload limit */ } catch (err) { rec = new MediaRecorder(stream); }
       buf = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) buf.push(ev.data); }; rec.start(1000);
-      st = 'run'; t0 = Date.now(); R.keepAwake(true); flip.hidden = true;
+      st = 'run'; t0 = Date.now(); R.keepAwake(true); flip.hidden = true; zb.hidden = true; boxEl.hidden = true;
       el.querySelector('.cam-hud').hidden = false; el.querySelector('.cam-ring').classList.add('live');
       el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">${opt.target != null ? `Beat <b>${opt.target}</b>. ` : ''}Counting makes. Phone stays still.</p><div class="rv-nav"><button class="btn g" data-x>Stop and save</button></div>`;
       const hud = () => { el.querySelector('.cam-n').textContent = makes; if (SHOTS_D) { el.querySelector('.cam-t').textContent = `${att}/${d.n}`; el.querySelector('.cam-sp').textContent = spot(); } };
@@ -1137,10 +1152,11 @@ function camDrill(d, opt = {}) {
       tick(); T = setInterval(tick, 250);
       S = setInterval(() => {
         if (st !== 'run' || !v.videoWidth) return;
-        cx.drawImage(v, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
+        if (!crop) setCrop(); const C = crop || { x0: 0, y0: 0, cw: v.videoWidth, ch: v.videoHeight, X: rim.x * 160, Y: rim.y * 90 };
+        cx.drawImage(v, C.x0, C.y0, C.cw, C.ch, 0, 0, 160, 90); const px = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(14400);
         for (let i = 0, j = 0; j < 14400; i += 4, j++) g[j] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
         if (prev) {
-          const X = rim.x * 160, Y = rim.y * 90, net = diff(g, prev, box(X - 6, Y - 1, 12, 11)), board = diff(g, prev, box(X - 12, Y - 14, 24, 11)), now2 = performance.now();
+          const X = C.X, Y = C.Y, net = diff(g, prev, box(X - 6, Y - 1, 12, 11)), board = diff(g, prev, box(X - 12, Y - 14, 24, 11)), now2 = performance.now();
           // Whole-frame change: if everything moves, the camera moved, so ignore that moment.
           let gl = 0; for (let k = 0; k < 14400; k += 7) gl += Math.abs(g[k] - prev[k]); gl /= 2057; const still = gl < 6;
           if (gl > 8) moved++;
@@ -1407,7 +1423,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206a');
+    const S = await import('./spot.js?v=20261206b');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1433,7 +1449,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206a');
+  const S = await import('./spot.js?v=20261206b');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
