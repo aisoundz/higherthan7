@@ -1659,7 +1659,7 @@ async function scanShots(url, rim, zoom, onProgress, host) {
   if (window.JM_TEST) window.JM_TEST.last = { rec, tx, ty, RS };
   return judgeShots(rec, tx, ty, RS);
 }
-if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a) }; // test hook, test mode only
+if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a), scanRim: (...a) => scanRim(...a) }; // test hook, test mode only
 function judgeShots(rec, tx, ty, RS) {
   const near = rec.filter(r => r[1] && Math.abs(r[1][0] - tx) < RS[1] * 2.5 && Math.abs(r[1][1] - ty) < RS[1] * 2.5).map(r => r[1][2]).sort((a, b) => a - b);
   const diam = near.length ? 2 * Math.sqrt(near[near.length >> 1] / Math.PI) : 0.5 * RS[1] / 1.3;
