@@ -1,6 +1,7 @@
-import * as E from './engine.js?v=20261206f';
-import * as R from './rec.js?v=20261206f';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206f';
+import * as E from './engine.js?v=20261206g';
+import * as R from './rec.js?v=20261206g';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206g';
+import { PRO_LINK } from './config.js?v=20261206g';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -25,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206f';
+const APP_V = '20261206g';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -78,6 +79,64 @@ function watermark(who, play) {
   let line = [who, play].filter(Boolean).join(' · ').toUpperCase(); while (x.measureText(line).width > W - 28 && line.length > 4) line = line.slice(0, -2) + '…';
   x.fillText(line || 'EVERY GAME. SEEN.', 14, 46);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/png'));
+}
+// ---------- Burned into every highlight: the score (when it was kept while filming) and the clip mark.
+// Free: the Jamoja mark. Pro: no mark, or the person's own logo. Sized for the 540px short side the engine cuts to.
+const pngOf = c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/png'));
+async function jmMark() {
+  try { await document.fonts.load('40px "Bebas Neue"'); } catch (e) { /* fallback font */ }
+  const c = document.createElement('canvas'), x = c.getContext('2d'), F = '30px "Bebas Neue", Impact, sans-serif';
+  x.font = F; const tw = Math.ceil(x.measureText('JAMOJA').width); c.width = tw + 46; c.height = 34; x.font = F;
+  x.fillStyle = 'rgba(255,90,31,.92)'; x.beginPath(); x.arc(15, 17, 14, 0, 7); x.fill();
+  x.fillStyle = '#0a0a0b'; x.beginPath(); x.moveTo(11, 10); x.lineTo(11, 24); x.lineTo(22, 17); x.fill();
+  x.textBaseline = 'middle'; x.fillStyle = 'rgba(0,0,0,.45)'; x.fillText('JAMOJA', 37, 19); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillText('JAMOJA', 36, 18);
+  return pngOf(c);
+}
+async function logoMark(path) {
+  const img = await new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = storage.url(path); });
+  const h = 40, w = Math.min(160, Math.round(img.width * h / img.height)) || h;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.globalAlpha = 0.9;
+  const k = Math.min(w / img.width, h / img.height); x.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k);
+  return pngOf(c);
+}
+async function scoreBug(sc, h, a, hi) {
+  try { await document.fonts.load('30px "Bebas Neue"'); } catch (e) { /* fallback font */ }
+  const c = document.createElement('canvas'), x = c.getContext('2d'), NF = '24px "Bebas Neue", Impact, sans-serif', SF = '32px "Bebas Neue", Impact, sans-serif';
+  const cut = t => { t = String(t || '').toUpperCase(); x.font = NF; while (x.measureText(t).width > 130 && t.length > 3) t = t.slice(0, -1); return t; };
+  const hn = cut(sc.home || 'HOME'), an = cut(sc.away || 'AWAY');
+  const wd = (t, f) => { x.font = f; return x.measureText(t).width; };
+  const W = Math.ceil(44 + wd(hn, NF) + 8 + wd(String(h), SF) + 26 + wd(an, NF) + 8 + wd(String(a), SF) + 14);
+  c.width = W; c.height = 42;
+  x.fillStyle = 'rgba(10,10,11,.88)'; x.beginPath(); (x.roundRect ? x.roundRect(0, 0, W, 42, 10) : x.rect(0, 0, W, 42)); x.fill();
+  x.fillStyle = '#ff5a1f'; x.beginPath(); x.arc(20, 21, 10, 0, 7); x.fill(); x.fillStyle = '#0a0a0b'; x.beginPath(); x.moveTo(17, 15); x.lineTo(17, 27); x.lineTo(26, 21); x.fill();
+  x.textBaseline = 'middle'; let px = 40;
+  const team = (n, s, on) => { x.font = NF; x.fillStyle = '#d2d2d6'; x.fillText(n, px, 23); px += x.measureText(n).width + 8; x.font = SF; x.fillStyle = on ? '#ff5a1f' : '#fff'; x.fillText(String(s), px, 23); px += x.measureText(String(s)).width; };
+  team(hn, h, hi === 'h'); x.fillStyle = '#46464c'; x.fillRect(px + 12, 10, 2, 22); px += 26; team(an, a, hi === 'a');
+  return pngOf(c);
+}
+// Layers for one clip. clip = seconds [m.start, m.end] of a source; s.off places that source on the recording clock the score used.
+let MARK = null;
+async function clipLayers(s, m, score) {
+  const L = [];
+  const mode = MYP && MYP.plan === 'pro' ? MYP.clip_mark || 'jamoja' : 'jamoja';
+  if (mode !== 'none') {
+    let png = null;
+    if (mode === 'logo' && MYP.brand_logo) { try { png = await logoMark(MYP.brand_logo); } catch (e) { console.warn('logo did not load, using the Jamoja mark', e); } }
+    if (!png) { try { png = MARK || (MARK = await jmMark()); } catch (e) { /* no mark */ } }
+    if (png) L.push({ png, x: 'main_w-overlay_w-12', y: 'main_h-overlay_h-12' });
+  }
+  if (score && Array.isArray(score.events) && s.off != null) {
+    const a0 = s.off + m.start, a1 = s.off + m.end;
+    let h = 0, a = 0; const evs = score.events.filter(e => e && typeof e.t === 'number').sort((p, q) => p.t - q.t);
+    evs.filter(e => e.t < a0).forEach(e => { if (e.team === 'h') h = Math.max(0, h + e.pts); else a = Math.max(0, a + e.pts); });
+    let from = 0, hi = null;
+    for (const e of evs.filter(e => e.t >= a0 && e.t <= a1)) {
+      const at = e.t - a0; L.push({ png: await scoreBug(score, h, a, hi), x: 12, y: 12, from, to: at }); from = at;
+      if (e.team === 'h') h = Math.max(0, h + e.pts); else a = Math.max(0, a + e.pts); hi = e.team;
+    }
+    L.push({ png: await scoreBug(score, h, a, hi), x: 12, y: 12, from, to: m.end - m.start + 1 });
+  }
+  return L;
 }
 // Share the real thing: the video (or photo) itself goes into the message, with a line of context and the link.
 // Getting the file ready takes a moment, so a small sheet shows progress, then a fresh tap sends it (iPhone only allows the share menu right after a tap).
@@ -1458,7 +1517,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206f');
+    const S = await import('./spot.js?v=20261206g');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1484,7 +1543,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206f');
+  const S = await import('./spot.js?v=20261206g');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1659,7 +1718,7 @@ async function scanShots(url, rim, zoom, onProgress, host) {
   if (window.JM_TEST) window.JM_TEST.last = { rec, tx, ty, RS };
   return judgeShots(rec, tx, ty, RS);
 }
-if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a), scanRim: (...a) => scanRim(...a) }; // test hook, test mode only
+if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a), scanRim: (...a) => scanRim(...a), clipLayers: (...a) => clipLayers(...a) }; // test hook, test mode only
 function judgeShots(rec, tx, ty, RS) {
   const near = rec.filter(r => r[1] && Math.abs(r[1][0] - tx) < RS[1] * 2.5 && Math.abs(r[1][1] - ty) < RS[1] * 2.5).map(r => r[1][2]).sort((a, b) => a - b);
   const diam = near.length ? 2 * Math.sqrt(near[near.length >> 1] / Math.PI) : 0.5 * RS[1] / 1.3;
@@ -2461,6 +2520,7 @@ function setup() {
   hd.oninput = () => { const c = clean(hd.value); if (c !== hd.value) hd.value = c; showH(); };
   sp.onchange = () => { ps.placeholder = POS[sp.value] || ''; };
   showH();
+  if (MYP && !LOCAL) clipMarkCard();
   if (MYP && !LOCAL) { V.insertAdjacentHTML('beforeend', `<button class="btn w g" id="so" style="margin-top:24px">Sign out</button>`); document.getElementById('so').onclick = async () => { await auth.signOut(); toast('Signed out.'); go('#/'); }; }
   let avBytes = null, avSrc = p.avatar ? storage.url(p.avatar) : null;
   const setAv = bytes => { avBytes = bytes; document.getElementById('avp').innerHTML = `<img class="avi" src="${URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }))}" alt="" style="width:72px;height:72px">`; document.querySelector('label[for=avf]').textContent = 'Change photo'; document.getElementById('avadj').hidden = false; document.getElementById('avh').textContent = MYP ? 'Saving your photo…' : 'Looks good. Tap Save profile at the bottom to keep it.'; if (MYP) savePhotoNow(); };
@@ -2490,6 +2550,35 @@ function setup() {
       MYP = await profiles.save({ id: ME.id, name: nm.value.trim(), handle, sport: document.getElementById('sp').value, position: document.getElementById('ps').value.trim(), city: document.getElementById('ct').value.trim(), level: document.getElementById('lv').value || null, bio: document.getElementById('bi').value.trim() || null, avatar: av });
       toast('Profile saved.'); go(next);
     } catch (err) { const sv = e.target.querySelector('button.w'); sv.disabled = false; sv.textContent = 'Save profile'; document.getElementById('pe').innerHTML = `<div class="err">${esc(/duplicate|unique/i.test(err.message) ? 'That handle is taken. Try another.' : err.message)}</div>`; toast(err.message); }
+  };
+}
+
+// Profile: the mark burned into your clips. Free clips carry the Jamoja mark; Pro can remove it or use their own logo.
+function clipMarkCard() {
+  const pro = MYP.plan === 'pro', mode = pro ? MYP.clip_mark || 'jamoja' : 'jamoja';
+  const so = document.getElementById('so'); (so ? so : V).insertAdjacentHTML(so ? 'beforebegin' : 'beforeend', `<div class="card" id="cmk" style="margin-top:20px"><b>Your clips</b>
+    ${pro ? `<p class="mu" style="margin:4px 0 10px">Choose what sits in the corner of every highlight you make.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${[['jamoja', 'Jamoja mark'], ['logo', 'My logo'], ['none', 'Nothing']].map(([v, t]) => `<button type="button" class="btn s ${mode === v ? '' : 'g'}" data-cm="${v}">${t}</button>`).join('')}</div>
+      <div id="cml" ${mode === 'logo' ? '' : 'hidden'} style="margin-top:12px"><div class="row" style="gap:12px">${MYP.brand_logo ? `<img src="${storage.url(MYP.brand_logo)}" alt="Your logo" style="height:40px;max-width:160px;object-fit:contain;background:#222;border-radius:8px;padding:4px">` : ''}<label class="btn s g" for="cmf">${MYP.brand_logo ? 'Change logo' : 'Upload your logo'}</label><input id="cmf" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><p class="mu" style="margin:6px 0 0;font-size:13px">A PNG with a see-through background looks best.</p></div>`
+    : `<p class="mu" style="margin:4px 0 10px">Every highlight you make carries the Jamoja mark in the corner. With Jamoja Pro you can take it off or put your own logo there (your team, league or brand).</p>
+      <button type="button" class="btn s" id="cmpro">Remove the watermark</button>`}<p class="mu" id="cmm" style="margin:8px 0 0;font-size:13px"></p></div>`);
+  const msg = t => { document.getElementById('cmm').textContent = t; };
+  const save = async patch => { MYP = await profiles.save({ id: ME.id, name: MYP.name, handle: MYP.handle, ...patch }); };
+  const up = document.getElementById('cmpro');
+  if (up) up.onclick = () => { track('pro_interest', { from: 'profile' }); if (PRO_LINK) location.href = PRO_LINK + (PRO_LINK.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(ME.id); else msg('Pro is opening soon. Your interest is noted.'); };
+  document.querySelectorAll('#cmk [data-cm]').forEach(b => b.onclick = async () => {
+    const v = b.dataset.cm; document.querySelectorAll('#cmk [data-cm]').forEach(x => x.classList.toggle('g', x !== b)); document.getElementById('cml').hidden = v !== 'logo';
+    if (v === 'logo' && !MYP.brand_logo) { msg('Upload your logo to use it.'); return; }
+    try { await save({ clip_mark: v }); msg('Saved. New highlights use this.'); } catch (e) { msg(e.message); }
+  });
+  const f = document.getElementById('cmf');
+  if (f) f.onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (file.size > 2 * 1048576) return msg('That image is over 2 MB. Try a smaller one.');
+    try { msg('Uploading…'); const ext = /png/.test(file.type) ? 'png' : /webp/.test(file.type) ? 'webp' : 'jpg'; const k = `${ME.id}/logo-${Date.now()}.${ext}`;
+      await storage.upload(k, new Uint8Array(await file.arrayBuffer()), file.type || 'image/png'); const old = MYP.brand_logo;
+      await save({ brand_logo: k, clip_mark: 'logo' }); if (old) storage.remove([old]).catch(() => {}); MARK = null; document.getElementById('cmk').remove(); clipMarkCard(); msg('Logo saved. New highlights carry it.'); }
+    catch (err) { msg('Logo did not save: ' + err.message); }
   };
 }
 
@@ -2546,6 +2635,7 @@ async function newGame() {
       } else s.moments = auto;
       s.quiet = s.hasAudio && auto.length > 0 && Math.max(...s.moments.filter(m => m.src === 'crowd').map(m => m.lift || 0)) < 5;
       if (extra && extra.id) s.partId = extra.id;
+      if (extra && extra.off != null) s.off = extra.off;
       srcs.push(s); drawSrc(card, s); tips(s); showGo(); setTimeout(() => { const c = card.querySelector('.rimcta') || card; c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
       if (!existing && !runMode && srcs.length === 1) { const gt = document.getElementById('gt'); if (gt && /^Run [A-Z][a-z]{2} \d+$/.test(gt.value)) gt.value = 'Run ' + new Date(playedOn() + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
     } catch (err) { console.error(err); if (!card.isConnected) return; eng.textContent = ''; card.innerHTML = `<b>${esc(file.name)}</b><div class="err">Could not read this video. Try a different clip.</div>`; }
@@ -2684,7 +2774,7 @@ async function newGame() {
         const { s, m } = jobs[k];
         if (m.done) continue; // made on an earlier try: don't make it twice
         pt.textContent = `Cutting highlight ${k + 1} of ${jobs.length}. Keep this screen open.`;
-        const c = await E.cut(s, m.start, m.end, p => { pb.style.width = ((k + p * 0.9) / jobs.length * 100) + '%'; });
+        const c = await E.cut(s, m.start, m.end, p => { pb.style.width = ((k + p * 0.9) / jobs.length * 100) + '%'; }, null, await clipLayers(s, m, pendingScore || game.score));
         pt.textContent = `Saving highlight ${k + 1} of ${jobs.length}…`;
         const key = `${ME.id}/${game.id}/${Date.now()}-${k}`;
         await storage.upload(key + '.mp4', c.video, 'video/mp4');

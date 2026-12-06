@@ -96,21 +96,22 @@ export async function analyze(file) {
 }
 
 // Cut one moment into a phone-friendly clip plus a poster image.
-export async function cut(src, start, end, onProgress, posterAt) {
+// layers: optional images burned into the clip after scaling to 540: [{png, x, y, from, to}] (x/y are ffmpeg overlay expressions, from/to are seconds in the clip).
+export async function cut(src, start, end, onProgress, posterAt, layers) {
   try {
-    const r = await cutOnce(src, start, end, onProgress, posterAt);
+    const r = await cutOnce(src, start, end, onProgress, posterAt, layers);
     if (IOS) await reset(); // start the next clip with clean memory
     return r;
   } catch (e) {
     if (!crashed(e)) throw e;
     console.warn('engine crashed, restarting', e);
     await reset();
-    const r = await cutOnce(src, start, end, onProgress, posterAt);
+    const r = await cutOnce(src, start, end, onProgress, posterAt, layers);
     if (IOS) await reset();
     return r;
   }
 }
-async function cutOnce(src, start, end, onProgress, posterAt) {
+async function cutOnce(src, start, end, onProgress, posterAt, layers) {
   const f = await ready(src);
   const d = Math.max(1, end - start);
   const id = ++seq;
@@ -124,7 +125,19 @@ async function cutOnce(src, start, end, onProgress, posterAt) {
   try {
     // Fast path: copy without re-encoding (only for H.264). Videos filmed inside the browser can refuse this, so check the result.
     let ok = false;
-    if (src.codec === 'h264') {
+    const L = (layers || []).filter(l => l && l.png && l.png.length);
+    if (L.length) {
+      const ins = [];
+      for (let i = 0; i < L.length; i++) { const p = `/l${id}_${i}.png`; await f.writeFile(p, L[i].png); ins.push('-i', p); }
+      const g = [`[0:v]${scale},setsar=1[v0]`];
+      L.forEach((l, i) => { const en = l.from != null || l.to != null ? `:enable='between(t,${(l.from ?? 0).toFixed(2)},${(l.to ?? 9999).toFixed(2)})'` : ''; g.push(`[v${i}][${i + 1}:v]overlay=${l.x}:${l.y}${en}[v${i + 1}]`); });
+      try {
+        const rc = await f.exec(['-ss', start.toFixed(2), '-i', src.inp, ...ins, '-t', d.toFixed(2), '-filter_complex', g.join(';'), '-map', `[v${L.length}]`, '-map', '0:a?', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', out]);
+        ok = rc === 0 && (await size(out)) > 2000;
+        if (!ok) { await del(out); console.warn('stamped cut failed, cutting a plain clip'); }
+      } finally { for (let i = 0; i < L.length; i++) await del(`/l${id}_${i}.png`); }
+    }
+    if (!ok && src.codec === 'h264') {
       const rc = await f.exec(['-ss', start.toFixed(2), '-i', src.inp, '-t', d.toFixed(2), '-c', 'copy', '-movflags', '+faststart', out]);
       const sz = await size(out);
       // a straight copy keeps the phone's full quality; over 40 MB it would not upload (storage limit is 50 MB), so make a lighter version instead

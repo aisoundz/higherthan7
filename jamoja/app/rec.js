@@ -1,7 +1,7 @@
 // Film in Jamoja: full-screen camera with a Bucket button.
 // Records in parts (a new part every few minutes) and saves each part on the phone as soon as it ends,
 // so a long run never becomes one giant file and nothing is lost if the browser closes.
-import { local } from './db.js?v=20261206f';
+import { local } from './db.js?v=20261206g';
 
 const PART_SECONDS = 120;
 const CHECKPOINT_SECONDS = 20;
@@ -76,16 +76,16 @@ export function record(opts = {}) {
       if ($('rflip')) $('rflip').hidden = st === 'rec' || parts.length > 0;
     };
 
-    let partId = '', lastCheck = 0;
+    let partId = '', lastCheck = 0, partOff = 0;
     function startPart() {
-      buf = []; marks = []; partId = session + '-' + String(part).padStart(3, '0'); lastCheck = performance.now(); after = 'next';
+      buf = []; marks = []; partOff = total; partId = session + '-' + String(part).padStart(3, '0'); lastCheck = performance.now(); after = 'next';
       const bps = opts.live ? 1200000 : 2500000;
       rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: bps } : { videoBitsPerSecond: bps });
       rec.ondataavailable = e => { if (e.data && e.data.size) buf.push(e.data); };
       rec.onstop = async () => {
         const dur = (performance.now() - partStart) / 1000;
         if (buf.length) {
-          const p = { id: partId, name: `part${part + 1}.${ext}`, type: rec.mimeType || type || 'video/webm', blob: new Blob(buf, { type: rec.mimeType || type || 'video/webm' }), dur, marks: marks.slice(), created: Date.now() };
+          const p = { id: partId, name: `part${part + 1}.${ext}`, type: rec.mimeType || type || 'video/webm', blob: new Blob(buf, { type: rec.mimeType || type || 'video/webm' }), dur, off: partOff, marks: marks.slice(), created: Date.now() }; // off: where this part starts on the recording clock (score events use that clock)
           parts.push(p);
           if (opts.onPart) { try { opts.onPart(p, part, after === 'finish' || after === 'discard'); } catch (e) { console.warn(e); } }
           if (!opts.live) { try { await local.put('chunks', p); } catch (e) { console.warn('could not save part', e); } }
