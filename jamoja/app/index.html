@@ -103,7 +103,7 @@ input[type=date].t::-webkit-date-and-time-value{text-align:left}
 .chip.on{background:var(--o);color:#0a0a0b;border-color:var(--o)}.sports .chip{flex:none;min-height:36px}
 .film-cta{display:flex;gap:12px;align-items:center;text-decoration:none;border-color:var(--o)}.film-cta .dot{flex:none;width:44px;height:44px;border-radius:50%;background:var(--o);color:#fff;display:grid;place-items:center;font-size:18px}
 .post{position:relative;border-radius:18px;overflow:hidden;background:#000;margin-bottom:14px;border:1px solid var(--ln)}
-.post video{display:block;width:100%;aspect-ratio:9/14;max-height:76vh;object-fit:cover;background:#000 center/cover no-repeat}video.pm{background:#000 center/cover no-repeat}
+.post video{display:block;width:100%;aspect-ratio:4/5;max-height:76vh;object-fit:cover;background:#000 center/cover no-repeat}video.pm{background:#000 center/cover no-repeat}
 .post .meta{position:absolute;left:0;right:64px;bottom:0;padding:40px 14px 14px;background:linear-gradient(#0000,#000d);display:flex;flex-direction:column;gap:2px;pointer-events:none}
 .post .meta a,.post .meta b{pointer-events:auto}.post .meta b{font:600 20px/1.1 var(--num);text-transform:uppercase}.post .meta>a{font-weight:600;text-decoration:none}
 .post .side{position:absolute;right:8px;bottom:18px;display:flex;flex-direction:column;gap:14px}
@@ -450,20 +450,30 @@ h2{margin:var(--s5) 0 var(--s3)}
 .hlt-t b{font:600 14px/1.1 var(--num);text-transform:uppercase;letter-spacing:.3px}
 .hlt-t span{font-size:12px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hlt:active{transform:scale(.98)}
+/* Create (+): four equal choices, then the post box */
+.mk4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 8px}
+.mk4-t{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px;border-radius:16px;background:var(--p);border:1px solid var(--ln);color:var(--ink);text-decoration:none;text-align:left;font:inherit;cursor:pointer;min-height:112px}
+.mk4-t.hot{border-color:var(--o);background:linear-gradient(160deg,#ff5a1f22,var(--p) 70%)}
+.mk4-t b{font-size:16px;margin-top:8px}.mk4-t>span:last-child{font-size:13px;color:var(--mu)}
+.mk4-i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#ff5a1f1f;color:var(--o)}
+.mk4-i .ic{width:20px;height:20px}.mk4-i.live{background:#ff2d4a22}
+.mk4-t:active{transform:scale(.98)}
+.post .meta a.morepl{align-self:flex-start;margin-top:6px;padding:6px 12px;border-radius:999px;background:#ffffff1f;font:600 13px/1.2 var(--ui,inherit);text-transform:none;text-decoration:none;color:#fff}
+.post .meta b a{text-decoration:none}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261206i';
+<script>window.JM_V='20261206j';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261206i"></script>
-<script type="module" src="app.js?v=20261206i"></script>
+<script src="vendor/supabase.js?v=20261206j"></script>
+<script type="module" src="app.js?v=20261206j"></script>
 </body>
 </html>
