@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261207c';
-import * as R from './rec.js?v=20261207c';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207c';
-import { PRO_LINK } from './config.js?v=20261207c';
+import * as E from './engine.js?v=20261207d';
+import * as R from './rec.js?v=20261207d';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207d';
+import { PRO_LINK } from './config.js?v=20261207d';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261207c';
+const APP_V = '20261207d';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -288,7 +288,28 @@ const gameList = list => `<div class="list">${list.map(g => `<a href="#/g/${g.id
 
 // ---------------- Home: the social feed
 let FEED_SPORT = '', FEED_TAB = 'all';
+// A stream that stopped before its highlights were made (app closed, phone locked): offer to finish it on Home.
+const lsDone = () => { try { return JSON.parse(localStorage.getItem('jm.lsdone') || '[]'); } catch (e) { return []; } };
+const lsMarkDone = s => { try { const a = lsDone(); if (!a.includes(s)) a.push(s); localStorage.setItem('jm.lsdone', JSON.stringify(a.slice(-50))); } catch (e) { /* private mode */ } };
+async function resumeStreams() {
+  if (!ME || LOCAL) return;
+  try {
+    const done = lsDone(); const list = (await live.myRecent(ME.id)).filter(x => !done.includes(x.session));
+    for (const x of list) {
+      const hs = await highlights.list(x.game_id).catch(() => []);
+      if (hs.some(h => h.created_at > x.last)) { lsMarkDone(x.session); continue; }
+      const g = await games.get(x.game_id); if (!g || g.owner_id !== ME.id) continue;
+      const box = document.getElementById('rsm'); if (!box || !location.hash.match(/^#?\/?$/)) return;
+      const when = new Date(x.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      box.insertAdjacentHTML('beforeend', `<div class="card" style="border-color:var(--o)" data-rs="${esc(x.session)}"><b>Your stream from ${esc(g.title)} (${when})</b><p class="mu" style="margin:4px 0 10px">${x.marks} marked play${x.marks > 1 ? 's' : ''} are waiting. Turn them into highlights?</p><div class="row" style="gap:8px"><button class="btn s" data-rsgo>Make highlights</button><button class="btn s g" data-rsno>Not now</button></div></div>`);
+      const c = box.querySelector(`[data-rs="${CSS.escape(x.session)}"]`);
+      c.querySelector('[data-rsno]').onclick = () => { lsMarkDone(x.session); c.remove(); };
+      c.querySelector('[data-rsgo]').onclick = e => { lsMarkDone(x.session); mkFromSession(g, x.session, e.target); };
+    }
+  } catch (e) { console.warn('resume streams', e); }
+}
 async function home() {
+  setTimeout(resumeStreams, 900);
   const parts = ME ? await R.savedParts() : [];
   const top = !ME
     ? `${inAppCard()}<section class="hero"><h1>Where athletes get seen.</h1><p>Film your run. Tap the rim. Get every bucket. Jamoja's AI finds your highlights and cuts them on your phone, then your crew claims their plays.</p><p class="mu" style="font-size:14px;margin-top:-4px">Basketball first. Lifters, runners and every sport are welcome to post.</p>
@@ -296,7 +317,7 @@ async function home() {
     : `${parts.length ? `<div class="card" id="savedrec" style="border-color:var(--o)"><b>Your recording is saved</b><br><span class="mu">${mmss(parts.reduce((x, p) => x + (p.dur || 0), 0))} of video on this phone${parts.reduce((x, p) => x + (p.marks || []).length, 0) ? `, ${parts.reduce((x, p) => x + (p.marks || []).length, 0)} plays marked` : ''}. Turn it into highlights, or delete it.</span><div class="row" style="margin-top:10px"><a class="btn s" href="#/new?auto=1">Make highlights</a><button class="btn s g" id="delrec">Delete</button></div></div>` : ''}
       ${(() => { try { return localStorage.getItem('jm.made'); } catch (e) { return null; } })() ? '' : `<a class="card hlcta" href="#/new"><span class="hlcta-ic">${ic('target')}</span><span><b>Make highlights from a game</b><br><span class="mu">Upload your run. Tap the rim. Get every bucket.</span></span></a>`}
       <a class="card compose" href="#/post">${avatar(MYP, 40)}<span class="mu">What's up, ${esc((MYP.name || '').split(' ')[0])}? Post a play, a workout, a run…</span><span class="cmp-ic">${ic('camera')}</span></a>`;
-  V.innerHTML = `<div id="strail"></div><div id="potw"></div>${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
+  V.innerHTML = `<div id="rsm"></div><div id="strail"></div><div id="potw"></div>${top}<div id="rail"></div>${ME ? `<div class="tabs" role="tablist"><button role="tab" data-tab="all" class="${FEED_TAB === 'all' ? 'on' : ''}">For You</button><button role="tab" data-tab="following" class="${FEED_TAB === 'following' ? 'on' : ''}">Following</button></div>` : ''}
     <div class="row sports" id="sp">${['All', ...SPORTS].map(x => `<button class="chip ${(x === 'All' ? '' : x) === FEED_SPORT ? 'on' : ''}" data-sp="${x === 'All' ? '' : esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div id="feed"><p class="mu">Loading…</p></div>
     ${ME && !LOCAL ? '<div id="mine"></div>' : ''}<p class="foot">Jamoja beta${LOCAL ? ' · saved on this phone' : mode === 'mock' ? ' · test mode' : ''}. 18 and older during testing. <a href="../legal/">Privacy and Terms</a></p>`;
@@ -1550,7 +1571,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261207c');
+    const S = await import('./spot.js?v=20261207d');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1576,7 +1597,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261207c');
+  const S = await import('./spot.js?v=20261207d');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -2922,7 +2943,7 @@ async function gamePage(id) {
   if (rv && qs().get('review')) setTimeout(() => reviewPlays(g, hs, ps, own, id), 300);
   const gl = document.getElementById('golive'); if (gl) gl.onclick = () => goLive(g);
   if (gl && qs().get('live')) { gl.scrollIntoView({ block: 'center' }); gl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 700, iterations: 3 }); toast('Tap Go live when you\'re ready. Camera opens first, nothing streams until you tap.'); }
-  V.querySelectorAll('[data-mkhl]').forEach(b => b.onclick = () => mkFromSession(g, b.dataset.mkhl, b));
+  V.querySelectorAll('[data-mkhl]').forEach(b => b.onclick = () => { lsMarkDone(b.dataset.mkhl); mkFromSession(g, b.dataset.mkhl, b); });
   V.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => { watchSession(V.querySelector('#player'), g.id, b.dataset.watch, !!b.dataset.live); V.querySelector('#player').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   const autoLive = V.querySelector('[data-watch][data-live="1"]'); if (autoLive && !own) autoLive.click();
   clearInterval(window.LB_T);

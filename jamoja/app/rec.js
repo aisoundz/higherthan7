@@ -1,7 +1,7 @@
 // Film in Jamoja: full-screen camera with a Bucket button.
 // Records in parts (a new part every few minutes) and saves each part on the phone as soon as it ends,
 // so a long run never becomes one giant file and nothing is lost if the browser closes.
-import { local } from './db.js?v=20261207c';
+import { local } from './db.js?v=20261207d';
 
 const PART_SECONDS = 120;
 const CHECKPOINT_SECONDS = 20;
@@ -165,21 +165,28 @@ export function record(opts = {}) {
       try { localStorage.setItem('jm.autobucket', '1'); } catch (e) { /* private mode */ }
       try { window.jmTrack && window.jmTrack('auto_bucket'); } catch (e) { /* analytics only */ }
     });
-    const box = (x0, y0, w, h) => { let a = 0, n = 0; return { x0: Math.max(0, Math.round(x0)), y0: Math.max(0, Math.round(y0)), x1: Math.min(160, Math.round(x0 + w)), y1: Math.min(90, Math.round(y0 + h)) }; };
-    const avgDiff = (cur, prev, b) => { let t = 0, n = 0; for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) { const i = (y * 160 + x); t += Math.abs(cur[i] - prev[i]); n++; } return n ? t / n : 0; };
+    // Auto Bucket v2: follow the ball. A make = the ball is seen just above the rim, then just below it, within 0.8s.
+    // Works on a 96x72 window cut from the camera at the rim (about a tenth of the frame wide), so the ball stays big enough to see.
+    // Tuned on real runs: catches most makes and ignores people walking under the hoop and a net moving in the wind.
+    const ac = document.createElement('canvas'); ac.width = 96; ac.height = 72; const ax = ac.getContext('2d', { willReadFrequently: true });
+    const hist = []; let aboveT = -1e9;
     sampler = setInterval(() => {
-      if (!rim || !recording() || !vid.videoWidth) { prevPx = null; return; }
-      cx.drawImage(vid, 0, 0, 160, 90);
-      const d = cx.getImageData(0, 0, 160, 90).data, g = new Uint8Array(160 * 90);
-      for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-      if (prevPx) {
-        const X = rim.x * 160, Y = rim.y * 90;
-        const net = avgDiff(g, prevPx, box(X - 6, Y - 1, 12, 11));   // rim and net
-        const board = avgDiff(g, prevPx, box(X - 12, Y - 14, 24, 11)); // backboard: if it moves, the camera moved
-        const sc2 = net - 1.5 * board, t = performance.now();
-        if (sc2 > 16 && t - lastAuto > 6000) { lastAuto = t; if (!warm) { autoN++; mark('auto'); offerPts(); } }
+      if (!rim || !recording() || !vid.videoWidth) { hist.length = 0; return; }
+      const vw = vid.videoWidth, vh = vid.videoHeight, sw = vw * 0.1, sh = sw * 0.75;
+      ax.drawImage(vid, rim.x * vw - sw / 2, rim.y * vh - sh * 0.4, sw, sh, 0, 0, 96, 72);
+      const d = ax.getImageData(0, 0, 96, 72).data, g = new Uint8Array(96 * 72);
+      for (let p = 0, q = 0; q < g.length; p += 4, q++) g[q] = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+      hist.push(g); if (hist.length > 4) hist.shift();
+      if (hist.length < 4) return;
+      const old = hist[0]; let n = 0, sy = 0, sx = 0;
+      for (let q = 0; q < g.length; q++) {
+        const p = q * 4, R = d[p], G = d[p + 1], B = d[p + 2];
+        if (R > 130 && R - B > 50 && R - G > 20 && Math.abs(g[q] - old[q]) > 18) { n++; sy += (q / 96) | 0; sx += q % 96; }
       }
-      prevPx = g;
+      if (n < 3 || n > 150) return;
+      const cy = sy / n, cx = sx / n, t = performance.now();
+      if (cy < 27 && Math.abs(cx - 48) < 10) aboveT = t;
+      else if (cy > 35 && Math.abs(cx - 48) < 8 && t - aboveT < 800 && t - lastAuto > 4000) { lastAuto = t; aboveT = -1e9; if (!warm) { autoN++; mark('auto'); offerPts(); } }
     }, 100);
     $('rgo').onclick = () => { $('rh').textContent = rim ? 'Recording. Auto Bucket is watching the rim.' : 'Recording. Tap BUCKET after a big play.'; startPart(); };
     $('rwarm').onclick = () => {

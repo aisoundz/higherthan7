@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261207c';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261207d';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -466,6 +466,14 @@ export const live = {
       : (M.live || []).filter(r => r.created_at >= since).map(r => ({ ...r, user: M.profiles[r.user_id], game: M.games[r.game_id] }));
     const by = {}; for (const r of rows) { if (r.ended) { by[r.session] = null; continue; } if (!(r.session in by)) by[r.session] = r; }
     return Object.values(by).filter(Boolean);
+  },
+  // My streams from the last day that have marked plays: [{game_id, session, marks, last}]
+  async myRecent(userId) {
+    const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+    const rows = sb ? chk(await sb.from('live_segments').select('game_id,session,marks,created_at').eq('user_id', userId).gte('created_at', since).order('created_at').limit(1000))
+      : (M.live || []).filter(r => r.user_id === userId && r.created_at >= since);
+    const by = {}; for (const r of rows) { const x = by[r.session] || (by[r.session] = { game_id: r.game_id, session: r.session, marks: 0, last: r.created_at }); x.marks += (r.marks || []).length; if (r.created_at > x.last) x.last = r.created_at; }
+    return Object.values(by).filter(x => x.marks > 0);
   },
   async sessions(gameId) {
     const rows = sb ? chk(await sb.from('live_segments').select(`session,user_id,seq,ended,created_at, user:profiles!live_segments_user_id_fkey(${PROF})`).eq('game_id', gameId).order('created_at', { ascending: false }).limit(500))
