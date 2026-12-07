@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261206k';
-import * as R from './rec.js?v=20261206k';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261206k';
-import { PRO_LINK } from './config.js?v=20261206k';
+import * as E from './engine.js?v=20261207a';
+import * as R from './rec.js?v=20261207a';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207a';
+import { PRO_LINK } from './config.js?v=20261207a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,11 +26,11 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261206k';
+const APP_V = '20261207a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
-  Basketball: ['Bucket', 'Jumper', 'Three', 'Layup', 'Drive', 'And-one', 'Dunk', 'Putback', 'Rebound', 'Dime', 'Block', 'Steal', 'Ankle breaker', 'Game winner'],
+  Basketball: ['Bucket', 'Jumper', 'Three', 'Layup', 'Drive', 'And-one', 'Dunk', 'Putback', 'Rebound', 'Dime', 'Assist', 'Block', 'Steal', 'Ankle breaker', 'Game winner'],
   Soccer: ['Goal', 'Assist', 'Skill move', 'Nutmeg', 'Save', 'Tackle'],
   'Flag football': ['Touchdown', 'Catch', 'Pick', 'Big run', 'Flag pull'],
   Football: ['Touchdown', 'Catch', 'Pick', 'Big run', 'Sack', 'Big hit'],
@@ -977,7 +977,7 @@ function boxScore(ps, hs) {
   for (const h of hs) {
     const r = row(h.player_id || 'none'), t = h.play_type || 'Bucket';
     if (t === 'Three') { r.fgm++; r.tpm++; r.pts += 3; } else if (SHOT2.has(t)) { r.fgm++; r.pts += t === 'And-one' ? 3 : 2; }
-    else if (t === 'Rebound') r.reb++; else if (t === 'Dime') r.ast++; else if (t === 'Steal') r.stl++; else if (t === 'Block') r.blk++;
+    else if (t === 'Rebound') r.reb++; else if (t === 'Dime' || t === 'Assist') r.ast++; else if (t === 'Steal') r.stl++; else if (t === 'Block') r.blk++;
   }
   const list = [...rows.values()].sort((a, b) => b.pts - a.pts || b.reb + b.ast - a.reb - a.ast);
   const top = list.find(r => r.p && r.pts) || null;
@@ -1526,7 +1526,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261206k');
+    const S = await import('./spot.js?v=20261207a');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1552,7 +1552,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261206k');
+  const S = await import('./spot.js?v=20261207a');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1602,7 +1602,7 @@ function pickupCard(p, tags, hs) {
   for (const h of hs) {
     const gid = h.game_id || pid2game.get(h.player_id); const r = games.get(gid); if (!r) continue; const t = h.play_type || 'Bucket';
     if (t === 'Three') { r.fgm++; r.tpm++; r.pts += 3; r.jum++; } else if (SHOT2.has(t)) { r.fgm++; r.pts += t === 'And-one' ? 3 : 2; if (t === 'Jumper') r.jum++; if (t === 'Layup' || t === 'Drive' || t === 'Dunk' || t === 'Putback') r.lay++; }
-    else if (t === 'Rebound') r.reb++; else if (t === 'Dime') r.ast++; else if (t === 'Steal') r.stl++; else if (t === 'Block') r.blk++;
+    else if (t === 'Rebound') r.reb++; else if (t === 'Dime' || t === 'Assist') r.ast++; else if (t === 'Steal') r.stl++; else if (t === 'Block') r.blk++;
   }
   const L = [...games.values()].sort((a, b) => (b.g.played_on || '') < (a.g.played_on || '') ? -1 : 1);
   const n = L.length, sum = k => L.reduce((a, r) => a + r[k], 0), avg = k => (sum(k) / n).toFixed(1).replace(/\.0$/, '');
