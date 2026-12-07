@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261207d';
-import * as R from './rec.js?v=20261207d';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207d';
-import { PRO_LINK } from './config.js?v=20261207d';
+import * as E from './engine.js?v=20261208a';
+import * as R from './rec.js?v=20261208a';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261208a';
+import { PRO_LINK } from './config.js?v=20261208a';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261207d';
+const APP_V = '20261208a';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1547,8 +1547,9 @@ async function battlePage(id) {
   V.querySelectorAll('[data-proof]').forEach(x => x.onclick = () => { const k = x.dataset.proof; watchProof(k === 'ch' ? b.ch : b.op, (k === 'ch' ? b.challenger : b.opponent || {}).name || 'Player'); });
   const fl = document.getElementById('btflag'); if (fl) fl.onclick = async () => { if (!confirmIn(fl)) return; await battles.flag(id).catch(e => toast(e.message)); track('battle_flag'); battlePage(id); };
   const g2 = document.getElementById('btgo');
-  if (g2) g2.onclick = () => (b.verified ? camDrill : drillRun)(d, null, { target: b.ch ? b.ch.makes : 0, banner: `${ic('h2h')} vs ${esc(b.challenger ? b.challenger.name : 'them')}: beat ${b.ch ? drillScore(d, b.ch) : ''}`, onClose: () => battlePage(id),
-    onSaved: async r => { const x = await battles.answer(id, r.id); track('battle_done', { d: d.id, won: x.winner_id === ME.id }); return x.winner_id === ME.id ? '🔥 You won the battle.' : x.winner_id ? `${esc(b.challenger ? b.challenger.name : 'They')} takes this one. Rematch?` : 'Tie game.'; } });
+  if (g2) g2.onclick = () => { const o = { target: b.ch ? b.ch.makes : 0, banner: `${ic('h2h')} vs ${esc(b.challenger ? b.challenger.name : 'them')}: beat ${b.ch ? drillScore(d, b.ch) : ''}`, onClose: () => battlePage(id),
+    onSaved: async r => { const x = await battles.answer(id, r.id); track('battle_done', { d: d.id, won: x.winner_id === ME.id }); return x.winner_id === ME.id ? '🔥 You won the battle.' : x.winner_id ? `${esc(b.challenger ? b.challenger.name : 'They')} takes this one. Rematch?` : 'Tie game.'; } };
+    if (b.verified) camDrill(d, o); else drillRun(d, null, o); }; // camDrill takes (drill, options); passing null as options left a blank black screen
   const n2 = document.getElementById('btno'); if (n2) n2.onclick = async () => { if (!confirmIn(n2)) return; await battles.decline(id).catch(e => toast(e.message)); battlePage(id); };
 }
 function drillsCard(rs, me) {
@@ -1571,7 +1572,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261207d');
+    const S = await import('./spot.js?v=20261208a');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1597,7 +1598,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261207d');
+  const S = await import('./spot.js?v=20261208a');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -1772,7 +1773,7 @@ async function scanShots(url, rim, zoom, onProgress, host) {
   if (window.JM_TEST) window.JM_TEST.last = { rec, tx, ty, RS };
   return judgeShots(rec, tx, ty, RS);
 }
-if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a), scanRim: (...a) => scanRim(...a), clipLayers: (...a) => clipLayers(...a) }; // test hook, test mode only
+if (/[?&]mock=1/.test(location.search)) window.JM_TEST = { scanShots: (...a) => scanShots(...a), scanRim: (...a) => scanRim(...a), clipLayers: (...a) => clipLayers(...a), reviewShots: (...a) => reviewShots(...a) }; // test hook, test mode only
 function judgeShots(rec, tx, ty, RS) {
   const near = rec.filter(r => r[1] && Math.abs(r[1][0] - tx) < RS[1] * 2.5 && Math.abs(r[1][1] - ty) < RS[1] * 2.5).map(r => r[1][2]).sort((a, b) => a - b);
   const diam = near.length ? 2 * Math.sqrt(near[near.length >> 1] / Math.PI) : 0.5 * RS[1] / 1.3;
@@ -1839,7 +1840,9 @@ function countFromVideo(d, file, opt = {}) {
 }
 // Check every shot: tap a shot to watch it, tap again to flip make or miss, add one the camera missed. This doubles as film study.
 function reviewShots(d, url, shots, opt) {
-  const el = document.createElement('div'); el.className = 'rv dr'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const el = document.createElement('div'); el.className = 'rv dr rvs';
+  const guard = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', guard); // a refresh here throws away the video and the count
+  const unguard = () => removeEventListener('beforeunload', guard); document.body.append(el); document.documentElement.style.overflow = 'hidden';
   let list = shots.slice().sort((a, b) => a.t - b.t), cur = -1;
   const mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} ${esc(d.name)}: check your shots</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
@@ -1850,7 +1853,7 @@ function reviewShots(d, url, shots, opt) {
   const v = el.querySelector('video');
   const draw = () => {
     const mk = list.filter(x => x.made).length;
-    el.querySelector('.rs-tot').innerHTML = `<b style="font:400 40px/1 'Bebas Neue',Impact,sans-serif">${mk}/${list.length}</b> <span class="mu">${list.length ? Math.round(mk / list.length * 100) + '%' : ''} ${d.kind === 'shots' && list.length !== d.n ? `· drill is ${d.n} shots` : ''}</span>`;
+    el.querySelector('.rs-tot').innerHTML = `<b style="font:400 40px/1 'Bebas Neue',Impact,sans-serif">${mk}/${list.length}</b> <span class="mu">${list.length ? Math.round(mk / list.length * 100) + '%' : ''} ${d.kind === 'shots' && list.length !== d.n ? `· drill is ${d.n} shots` : ''}</span>${d.kind === 'shots' && list.length > d.n ? `<p class="rs-warn">Found ${list.length - d.n} more than ${d.n}. Long-press any extra to remove it.</p>` : ''}`;
     el.querySelector('.rs-list').innerHTML = list.map((x, i) => `<button class="chip ${x.made ? 'on' : ''} ${i === cur ? 'me' : ''}" data-i="${i}">#${i + 1} ${mm(x.t)} ${x.made ? 'MAKE' : 'miss'}</button>`).join('') || '<span class="mu">No shots found. Play the video and add them.</span>';
   };
   let pressT = null;
@@ -1858,11 +1861,11 @@ function reviewShots(d, url, shots, opt) {
   el.addEventListener('pointerup', () => { if (pressT && pressT !== 'done') clearTimeout(pressT); });
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.x !== undefined) { if (!confirmIn(b)) return; el.remove(); document.documentElement.style.overflow = ''; return opt.onCancel && opt.onCancel(); }
+    if (b.dataset.x !== undefined) { if (!confirmIn(b)) return; unguard(); el.remove(); document.documentElement.style.overflow = ''; return opt.onCancel && opt.onCancel(); }
     if (b.dataset.i !== undefined) { if (pressT === 'done') { pressT = null; return; } const i = +b.dataset.i; if (i === cur) list[i].made = !list[i].made; else { cur = i; v.currentTime = Math.max(0, list[i].t - 2.5); v.play().catch(() => {}); } draw(); return; }
     if (b.dataset.addm !== undefined || b.dataset.addx !== undefined) { list.push({ t: +v.currentTime.toFixed(1), made: b.dataset.addm !== undefined }); list.sort((a, c) => a.t - c.t); draw(); return; }
     if (b.dataset.save !== undefined) { b.disabled = true; b.textContent = 'Saving…'; const note = await opt.onSave(list); el.querySelector('.rv-p').innerHTML = `<div class="dr-res"><span class="dr-new">${ic('cam')} COUNTED FROM YOUR VIDEO</span><div class="dr-big">${list.filter(x => x.made).length}/${list.length}</div>${note ? `<p class="dr-note">${note}</p>` : ''}</div>`; el.querySelector('.rv-nav').innerHTML = `${opt.saveA ? '' : ''}<button class="btn" data-done>Done</button>`; if (opt.saveA) el.querySelector('.rv-nav').prepend(opt.saveA); return; }
-    if (b.dataset.done !== undefined) { el.remove(); document.documentElement.style.overflow = ''; return opt.onDone && opt.onDone(); }
+    if (b.dataset.done !== undefined) { unguard(); el.remove(); document.documentElement.style.overflow = ''; return opt.onDone && opt.onDone(); }
   });
   draw();
 }
