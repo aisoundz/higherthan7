@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261207a';
-import * as R from './rec.js?v=20261207a';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207a';
-import { PRO_LINK } from './config.js?v=20261207a';
+import * as E from './engine.js?v=20261207b';
+import * as R from './rec.js?v=20261207b';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207b';
+import { PRO_LINK } from './config.js?v=20261207b';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261207a';
+const APP_V = '20261207b';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -824,7 +824,7 @@ async function liveBox(g) {
       <button class="btn w gd-live" id="golive"><span class="lvdot"></span> Go live${own ? ' + highlights' : ''}</button>
       <p class="mu gd-how">${own ? 'Everyone can watch live. Tap BUCKET after big plays, and when you end, your plays are ready to turn into highlights.' : 'Stream the run so people can watch from anywhere.'}</p>
       ${own ? `<a class="lnkb gd-rec" href="#/new?game=${g.id}">Record only, no live</a>` : ''}</div>` : '';
-  const list = ss.length ? `<div class="lb-list">${ss.map(x => `<button class="lb-s" data-watch="${esc(x.session)}" data-live="${x.isLive ? 1 : ''}">${avatar(x.user, 28)}<span><b>${esc(x.user ? x.user.name : 'Someone')}</b><br><span class="mu">${x.isLive ? '🔴 Live now' : `Replay · ${mins(x)} min`}</span></span><span class="btn s g">${x.isLive ? 'Watch' : 'Play'}</span></button>`).join('')}</div>` : '';
+  const list = ss.length ? `<div class="lb-list">${ss.map(x => `<button class="lb-s" data-watch="${esc(x.session)}" data-live="${x.isLive ? 1 : ''}">${avatar(x.user, 28)}<span><b>${esc(x.user ? x.user.name : 'Someone')}</b><br><span class="mu">${x.isLive ? '🔴 Live now' : `Replay · ${mins(x)} min`}</span></span><span class="btn s g">${x.isLive ? 'Watch' : 'Play'}</span></button>${own && !x.isLive ? `<button class="btn s lb-mk" type="button" data-mkhl="${esc(x.session)}">Make highlights</button>` : ''}`).join('')}</div>` : '';
   return `<div class="card livebox ${onAir ? 'onair' : ''}">${onAir ? `<div class="lb-h"><b><span class="lvdot"></span> Live now</b></div>` : ''}${day}${list ? `<div class="lb-h" style="margin-top:12px"><b>${onAir ? 'Streams' : 'Replays'}</b></div>${list}` : ''}<div id="player"></div></div>`;
 }
 // Broadcaster: records 6-second chunks and uploads each one as it finishes.
@@ -848,22 +848,46 @@ async function goLive(g) {
   let t0 = 0; const parts = r.parts.map(p => { const x = { ...p, t0 }; t0 += p.dur; return x; });
   const taps = parts.flatMap(p => p.marks.map(m => p.t0 + m));
   if (!own || !taps.length) { toast(failed ? `Stream saved with ${failed} missing piece${failed > 1 ? 's' : ''} (weak signal).` : own ? 'Stream saved. No BUCKET taps, so no highlights this time. The replay is on the run page.' : 'Stream saved. People can watch the replay.'); gamePage(g.id); return; }
-  const srcs = [];
-  try {
-    document.getElementById('gls').textContent = 'Getting your plays ready…';
-    for (let k = 0; k < taps.length; k++) {
-      const T = taps[k], from = T - 9, to = T + 3;
-      const pick = parts.filter(p => p.t0 + p.dur > from && p.t0 < to);
-      if (!pick.length) continue;
-      const blob = pick.length === 1 ? pick[0].blob : await E.join(pick.map(p => p.blob), pick[0].type);
-      srcs.push({ id: 'live-' + k, name: `Play ${k + 1}.mp4`, type: 'video/mp4', blob, dur: pick.reduce((a, p) => a + p.dur, 0), marks: [T - pick[0].t0] });
-      document.getElementById('glb').style.width = (30 + 70 * (k + 1) / taps.length) + '%';
-    }
-  } catch (e) { console.error(e); }
+  document.getElementById('gls').textContent = 'Getting your plays ready…';
+  const srcs = await liveSources(parts, f => { document.getElementById('glb').style.width = (30 + 70 * f) + '%'; });
+  if (r.score && (r.score.h || r.score.a || (r.score.events || []).length)) { g.score = r.score; await games.setScore(g.id, r.score).catch(() => {}); }
   if (!srcs.length) { toast('Stream saved. The replay is on the run page.'); gamePage(g.id); return; }
   window.PENDING_SRC = srcs;
   toast(`${srcs.length} play${srcs.length > 1 ? 's' : ''} from your BUCKET taps. Tap Make highlights.`);
   go('#/new?game=' + g.id);
+}
+// Stream pieces -> one short source per marked play (BUCKET taps and Auto Bucket). Taps a few seconds apart are the same play.
+// parts: [{dur, marks, type, blob?|path}] in order. Blobs are fetched only for pieces a play needs.
+async function liveSources(parts, onP) {
+  let t0 = 0; const P = parts.map(p => { const x = { ...p, t0 }; t0 += p.dur || 0; return x; });
+  const all = P.flatMap(p => (p.marks || []).map(m => p.t0 + m)).sort((x, y) => x - y);
+  const taps = []; for (const t of all) if (!taps.length || t - taps[taps.length - 1] > 4) taps.push(t);
+  const srcs = [];
+  for (let k = 0; k < taps.length; k++) {
+    try {
+      const T = taps[k], from = T - 9, to = T + 3;
+      const pick = P.filter(p => p.t0 + p.dur > from && p.t0 < to);
+      if (!pick.length) continue;
+      for (const p of pick) if (!p.blob) p.blob = await storage.blob(p.path);
+      const blob = pick.length === 1 ? pick[0].blob : await E.join(pick.map(p => p.blob), pick[0].type);
+      srcs.push({ id: 'live-' + k, name: `Play ${k + 1}.mp4`, type: 'video/mp4', blob, dur: pick.reduce((s, p) => s + p.dur, 0), marks: [T - pick[0].t0], off: pick[0].t0 });
+      for (const p of P) if (p.blob && p.t0 + p.dur < T - 12) p.blob = null; // keep memory low on phones
+    } catch (e) { console.error('play', k, e); }
+    if (onP) onP((k + 1) / taps.length);
+  }
+  return srcs;
+}
+// Owner: turn a saved stream's marked plays into highlights (for streams that ended before highlights were made).
+async function mkFromSession(g, session, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Loading the stream…'; }
+  try {
+    const segs = await live.segments(g.id, session);
+    const parts = segs.map(s => ({ dur: s.dur || 0, marks: s.marks || [], type: s.type || 'video/mp4', path: s.path }));
+    const srcs = await liveSources(parts, f => { if (btn) btn.textContent = `Getting plays ready… ${Math.round(f * 100)}%`; });
+    if (!srcs.length) { toast('No marked plays in this stream.'); if (btn) { btn.disabled = false; btn.textContent = 'Make highlights'; } return; }
+    window.PENDING_SRC = srcs; track('live_session_highlights', { n: srcs.length });
+    toast(`${srcs.length} plays ready. Tap Make highlights.`); go('#/new?game=' + g.id);
+  } catch (e) { console.error(e); toast('Could not load this stream: ' + (e.message || e)); if (btn) { btn.disabled = false; btn.textContent = 'Make highlights'; } }
 }
 // Viewer: plays chunks back to back. Live: starts near the newest chunk and keeps checking for more.
 let WATCH = null;
@@ -1526,7 +1550,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261207a');
+    const S = await import('./spot.js?v=20261207b');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1552,7 +1576,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261207a');
+  const S = await import('./spot.js?v=20261207b');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
@@ -2898,6 +2922,7 @@ async function gamePage(id) {
   if (rv && qs().get('review')) setTimeout(() => reviewPlays(g, hs, ps, own, id), 300);
   const gl = document.getElementById('golive'); if (gl) gl.onclick = () => goLive(g);
   if (gl && qs().get('live')) { gl.scrollIntoView({ block: 'center' }); gl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 700, iterations: 3 }); toast('Tap Go live when you\'re ready. Camera opens first, nothing streams until you tap.'); }
+  V.querySelectorAll('[data-mkhl]').forEach(b => b.onclick = () => mkFromSession(g, b.dataset.mkhl, b));
   V.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => { watchSession(V.querySelector('#player'), g.id, b.dataset.watch, !!b.dataset.live); V.querySelector('#player').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   const autoLive = V.querySelector('[data-watch][data-live="1"]'); if (autoLive && !own) autoLive.click();
   clearInterval(window.LB_T);
