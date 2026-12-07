@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261207b';
-import * as R from './rec.js?v=20261207b';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207b';
-import { PRO_LINK } from './config.js?v=20261207b';
+import * as E from './engine.js?v=20261207c';
+import * as R from './rec.js?v=20261207c';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261207c';
+import { PRO_LINK } from './config.js?v=20261207c';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261207b';
+const APP_V = '20261207c';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -861,7 +861,7 @@ async function goLive(g) {
 async function liveSources(parts, onP) {
   let t0 = 0; const P = parts.map(p => { const x = { ...p, t0 }; t0 += p.dur || 0; return x; });
   const all = P.flatMap(p => (p.marks || []).map(m => p.t0 + m)).sort((x, y) => x - y);
-  const taps = []; for (const t of all) if (!taps.length || t - taps[taps.length - 1] > 4) taps.push(t);
+  const taps = []; for (const t of all) if (!taps.length || t - taps[taps.length - 1] > 7) taps.push(t); // Auto Bucket can re-fire on a net still swinging (wind): one play per 7s
   const srcs = [];
   for (let k = 0; k < taps.length; k++) {
     try {
@@ -1550,7 +1550,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261207b');
+    const S = await import('./spot.js?v=20261207c');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1576,7 +1576,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261207b');
+  const S = await import('./spot.js?v=20261207c');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
