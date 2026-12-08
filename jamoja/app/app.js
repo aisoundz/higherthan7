@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261208a';
-import * as R from './rec.js?v=20261208a';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261208a';
-import { PRO_LINK } from './config.js?v=20261208a';
+import * as E from './engine.js?v=20261208b';
+import * as R from './rec.js?v=20261208b';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261208b';
+import { PRO_LINK } from './config.js?v=20261208b';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261208a';
+const APP_V = '20261208b';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -267,6 +267,7 @@ async function route() {
     if (parts[0] === 'u' && parts[1]) return await profilePage(decodeURIComponent(parts[1]));
     if (parts[0] === 'court' && parts[1]) return await courtPage(decodeURIComponent(parts[1]));
     if (parts[0] === 'drills') return await drillsPage();
+    if (parts[0] === 'report') return await reportPage();
     if (parts[0] === 'b' && parts[1]) return await battlePage(parts[1]);
     if (parts[0] === 'vs' && parts[1]) return await liveRoom(parts[1]);
     if (parts[0] === 'people') return await peoplePage();
@@ -1121,9 +1122,10 @@ async function drillsPage() {
   V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">${LIVE ? 'Live, split screen, right now. Pick a move, they get an invite to join.' : 'Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.'}</span></span><a class="btn s g" href="#/drills">Cancel</a></div>
     <div class="seg2"><a class="${LIVE ? '' : 'on'}" href="#/drills?vs=${encodeURIComponent(vs.handle)}">48 hours</a><a class="${LIVE ? 'on' : ''}" href="#/drills?vs=${encodeURIComponent(vs.handle)}&live=1"><span class="lvdot"></span> Live now</a></div>` : ''}${vs ? `<h1 style="margin-top:4px">${LIVE ? 'Pick a move' : 'Pick a drill'}</h1>` : `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     ${streak || week.length ? `<div class="dr-sum"><div><b>${streak}</b><span>day streak</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>` : ''}`}
-    ${vs ? '' : battleList(bl)}
+    ${vs ? '' : '<div id="coach"></div>' + battleList(bl)}
     ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}${vs ? ` · ${LIVE ? 'split screen' : ic('cam') + ' camera scored'}` : ''}</span></span><span class="dr-pb">${vs ? `<span class="dr-act">${LIVE ? '<i class="lvdot"></i>Go live' : 'Challenge'} ›</span>` : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span class="dr-act">Start ›</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
+  const rp = document.getElementById('coach'); if (rp) coachCard(rs, rp);
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
     const cam = R.supported();
@@ -1134,6 +1136,66 @@ async function drillsPage() {
     const onSaved = async r => { const bt = await battles.create(d.id, vs.id, r.id, cam); track('battle_sent', { d: d.id, cam }); return `${ic('h2h')} Challenge sent to ${esc(vs.name)}. They have 48 hours to beat ${drillScore(d, r)}. <a href="#/b/${bt.id}">See the battle</a>`; };
     const o = { banner: `${ic('h2h')} vs ${esc(vs.name)}. Set the score to beat.`, onClose: () => go('#/drills'), onSaved };
     if (cam) camDrill(d, o); else drillRun(d, best[d.id], o);
+  });
+}
+
+// ---------- Coach: the camera's numbers turned into a weekly report and the next workout.
+// Spot %: shot drills store each shot in order (+ make, - miss), so shot i belongs to spot floor(i / (n / spots)).
+function coachStats(rs) {
+  const now = Date.now(), wk = rs.filter(r => now - new Date(r.created_at) < 7 * 864e5), prev = rs.filter(r => { const a = now - new Date(r.created_at); return a >= 7 * 864e5 && a < 14 * 864e5; });
+  const shotPct = list => { const s = list.filter(r => (drillById(r.drill_id) || {}).kind === 'shots'); const m = s.reduce((x, r) => x + r.makes, 0), at = s.reduce((x, r) => x + r.attempts, 0); return { m, at, p: at ? Math.round(m / at * 100) : null }; };
+  const spots = {}, half = [[0, 0], [0, 0]], ft = { m: 0, at: 0 };
+  for (const r of rs.filter(r => now - new Date(r.created_at) < 30 * 864e5)) {
+    const d = drillById(r.drill_id); if (!d || d.kind !== 'shots') continue;
+    if (d.id === 'free-throws') { ft.m += r.makes; ft.at += r.attempts; }
+    const mk = Array.isArray(r.marks) ? r.marks : null; if (!mk || !mk.length) continue;
+    mk.forEach((v, i) => {
+      const made = v > 0 ? 1 : 0; const h = half[i < mk.length / 2 ? 0 : 1]; h[0] += made; h[1]++;
+      if (d.spots) { const per = d.n / d.spots.length, sp = d.spots[Math.min(d.spots.length - 1, Math.floor(i / per))]; const key = sp.replace(/^Top$/, 'Top of the key') + (d.id === 'around-world' ? ' 3' : ''); const s = spots[key] || (spots[key] = [0, 0]); s[0] += made; s[1]++; }
+    });
+  }
+  const sp = Object.entries(spots).filter(([, v]) => v[1] >= 5).map(([k, v]) => ({ k, m: v[0], at: v[1], p: Math.round(v[0] / v[1] * 100) })).sort((x, y) => x.p - y.p);
+  const tired = half[0][1] >= 10 && half[1][1] >= 10 ? { a: Math.round(half[0][0] / half[0][1] * 100), b: Math.round(half[1][0] / half[1][1] * 100) } : null;
+  const last = {}; for (const r of rs) if (!last[r.drill_id]) last[r.drill_id] = r; // rs is newest first
+  return { wk, prev, w: shotPct(wk), pw: shotPct(prev), sp, tired, ft: ft.at >= 10 ? Math.round(ft.m / ft.at * 100) : null, last, best: drillBests(rs) };
+}
+// Next workout: 4 drills, each with the reason it was picked.
+function coachPlan(S) {
+  const plan = [], days = id => S.last[id] ? (Date.now() - new Date(S.last[id].created_at)) / 864e5 : 99, add = (id, why) => { if (!plan.some(p => p.id === id) && drillById(id)) plan.push({ id, why }); };
+  const hd = DRILLS.filter(d => d.tag === 'Handles').sort((a, b) => days(b.id) - days(a.id))[0];
+  add(hd.id, days(hd.id) > 30 ? 'Warm up your handle. New move for you.' : `Warm up your handle. Last done ${Math.round(days(hd.id))} days ago.`);
+  const weak = S.sp[0];
+  if (weak && weak.p < 55) {
+    const id = /elbow/i.test(weak.k) ? 'elbows' : / 3$/.test(weak.k) ? 'around-world' : 'five-spot';
+    add(id, `${weak.k.replace(/ 3$/, ' three')} is your weak spot: ${weak.p}% (${weak.m} of ${weak.at}). Get reps there.`);
+  } else add(days('five-spot') <= days('around-world') ? 'around-world' : 'five-spot', S.sp.length ? 'Your spots look solid. Stretch it out to the three-point line.' : 'Shoot every spot so the coach can find your weak ones.');
+  if (S.ft == null || S.ft < 75 || days('free-throws') > 3) add('free-throws', S.ft == null ? 'No free throw numbers yet. Set your baseline.' : S.ft < 75 ? `Free throws at ${S.ft}%. Every point counts at the line.` : 'Keep the stroke sharp. Not shot in a few days.');
+  if (S.tired && S.tired.b <= S.tired.a - 8) add('beat-clock-jumpers', `You drop from ${S.tired.a}% to ${S.tired.b}% late in drills. Shoot tired to fix it.`);
+  else add(days('mikan') <= days('layup-lines') ? 'layup-lines' : 'mikan', 'Finish strong with both hands.');
+  return plan.slice(0, 4);
+}
+function coachCard(rs, box) {
+  const S = coachStats(rs), plan = coachPlan(S);
+  const head = S.w.at ? `<b>${S.w.p}%</b> on ${S.w.at} shots this week${S.pw.at ? ` <span class="${S.w.p >= S.pw.p ? 'up' : 'dn'}">${S.w.p >= S.pw.p ? '▲' : '▼'} ${Math.abs(S.w.p - S.pw.p)}</span>` : ''}` : 'Shoot a drill and your coach starts learning your game.';
+  box.innerHTML = `<a class="card coach" href="#/report"><span class="eyebrow">YOUR COACH</span><span class="coach-h">${head}</span><span class="mu">Next workout: ${plan.map(p => esc(drillById(p.id).name)).join(' · ')}</span><span class="coach-go">See your report ›</span></a>`;
+}
+async function reportPage() {
+  if (!ME) return go('#/login?next=' + encodeURIComponent('#/report'));
+  const rs = await drills.mine(ME.id).catch(() => []); const S = coachStats(rs), plan = coachPlan(S);
+  const bar = (k, p, sub, weak) => `<div class="cb"><div class="cb-l"><b>${esc(k)}</b><span class="mu">${sub}</span></div><div class="cb-t"><i style="width:${p}%" class="${weak ? 'w' : ''}"></i></div><b class="cb-p">${p}%</b></div>`;
+  V.innerHTML = `<h1>Your report</h1><p class="mu" style="margin-top:-8px">From your filmed and tapped drills. It updates every time you train.</p>
+    <div class="dr-sum"><div><b>${S.wk.length}</b><span>drills this week</span></div><div><b>${S.w.at ? S.w.p + '%' : '-'}</b><span>shooting</span></div><div><b>${drillStreak(rs)}</b><span>day streak</span></div></div>
+    <h2>Next workout</h2><div class="list cplan">${plan.map((p, i) => { const d = drillById(p.id); return `<div class="cp"><span class="cp-n">${i + 1}</span><span class="cp-t"><b>${esc(d.name)}</b><span class="mu">${drillLen(d)} · ${esc(p.why)}</span></span><button class="btn s" data-cp="${d.id}">Start</button></div>`; }).join('')}</div>
+    <h2>Shooting by spot</h2>${S.sp.length ? S.sp.slice().sort((a, b) => b.p - a.p).map(s => bar(s.k.replace(/ 3$/, ' (3)'), s.p, `${s.m} of ${s.at}`, s === S.sp[0] && s.p < 55)).join('') : '<p class="mu">Shoot 5-Spot, Elbow Pull-Ups or Around the World and your spots show up here.</p>'}
+    ${S.ft != null ? `<h2>Free throws</h2>${bar('Last 30 days', S.ft, S.ft >= 75 ? 'Good stroke' : 'Room to grow', S.ft < 70)}` : ''}
+    ${S.tired ? `<h2>Late in drills</h2>${bar('First half of each drill', S.tired.a, 'fresh', false)}${bar('Second half', S.tired.b, S.tired.b <= S.tired.a - 8 ? 'you fade when tired' : 'you hold up', S.tired.b <= S.tired.a - 8)}` : ''}
+    <h2>Bests</h2><div class="dr-bests">${Object.values(S.best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('') || '<span class="mu">None yet.</span>'}</div>
+    <a class="btn g w" href="#/drills" style="margin-top:16px">All drills</a>`;
+  track('report_open', { n: rs.length });
+  V.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => {
+    const d = drillById(b.dataset.cp), best = S.best[d.id], cam = R.supported(), back = () => reportPage();
+    if (d.kind === 'reps') return cam ? camReps(d, { pb: best, onClose: back, tapBackup: () => drillRun({ ...d, kind: 'clock' }, best) }) : drillRun({ ...d, kind: 'clock' }, best);
+    return cam ? camDrill(d, { onClose: back, tapBackup: () => drillRun(d, best) }) : drillRun(d, best);
   });
 }
 function drillRun(d, pb, opt = {}) {
@@ -1169,7 +1231,7 @@ function drillRun(d, pb, opt = {}) {
   };
   const finish = async () => {
     clearInterval(T); st = 'done'; buzz([80, 60, 80]); draw();
-    try { const r = await drills.add({ drill_id: d.id, makes, attempts: att, secs: Math.round((Date.now() - t0) / 1000) }); track('drill_done', { d: d.id, makes, att });
+    try { const r = await drills.add({ drill_id: d.id, makes, attempts: att, secs: Math.round((Date.now() - t0) / 1000), marks: d.kind === 'shots' ? log.map((m, i) => (m ? 1 : -1) * (i + 1)) : null }); track('drill_done', { d: d.id, makes, att });
       if (opt.onSaved) { note = 'Saving…'; draw(); try { note = await opt.onSaved(r); } catch (e) { note = esc(e.message); } draw(); }
     } catch (e) { toast('Could not save: ' + e.message); }
   };
@@ -1572,7 +1634,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261208a');
+    const S = await import('./spot.js?v=20261208b');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1598,7 +1660,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261208a');
+  const S = await import('./spot.js?v=20261208b');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];

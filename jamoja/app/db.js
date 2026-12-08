@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261208a';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261208b';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -163,7 +163,7 @@ export const players = {
 // Drills: one row per finished drill. Readable by everyone (bests on profiles, court boards later), written only by the athlete.
 export const drills = {
   async add(r) { if (sb) return chk(await sb.from('drill_results').insert(r).select().single()); const x = { id: uid(), created_at: now(), user_id: M.session.id, ...r }; M.drills = M.drills || []; M.drills.push(x); await save(); return x; },
-  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
+  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified,marks').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
 };
 

@@ -471,20 +471,28 @@ h2{margin:var(--s5) 0 var(--s3)}
 .rv.rvs .rv-c{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rv.rvs .rv-c .chip{font-size:13px;padding:8px 4px;text-align:center;white-space:nowrap}
 .rs-warn{margin:6px 0 0;font-size:13px;color:#ffd23f}
+.coach{display:flex;flex-direction:column;gap:4px;border-color:var(--o);background:linear-gradient(160deg,#ff5a1f1c,var(--p) 65%);text-decoration:none;color:var(--ink);margin-bottom:12px}
+.coach-h{font-size:17px}.coach-h b{font:400 30px/1 var(--num,'Bebas Neue');color:var(--o)}.coach .up{color:#3ddc84;font-weight:700}.coach .dn{color:#ff6b6b;font-weight:700}.coach-go{color:var(--o);font-weight:700;font-size:14px;margin-top:4px}
+.cplan{display:grid;gap:8px}.cp{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--ln);border-radius:14px;background:var(--p)}
+.cp-n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#ff5a1f22;color:var(--o);font-weight:800}
+.cp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.cp-t .mu{font-size:13px}
+.cb{display:grid;grid-template-columns:minmax(0,1.2fr) 1fr auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)}
+.cb-l{display:flex;flex-direction:column}.cb-l .mu{font-size:12px}.cb-t{height:10px;border-radius:6px;background:#ffffff14;overflow:hidden}.cb-t i{display:block;height:100%;background:var(--o)}.cb-t i.w{background:#ff4d4d}
+.cb-p{font:400 22px/1 var(--num,'Bebas Neue');min-width:44px;text-align:right}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261208a';
+<script>window.JM_V='20261208b';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261208a"></script>
-<script type="module" src="app.js?v=20261208a"></script>
+<script src="vendor/supabase.js?v=20261208b"></script>
+<script type="module" src="app.js?v=20261208b"></script>
 </body>
 </html>
