@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261208b';
-import * as R from './rec.js?v=20261208b';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261208b';
-import { PRO_LINK } from './config.js?v=20261208b';
+import * as E from './engine.js?v=20261208c';
+import * as R from './rec.js?v=20261208c';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261208c';
+import { PRO_LINK } from './config.js?v=20261208c';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261208b';
+const APP_V = '20261208c';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1148,7 +1148,7 @@ function coachStats(rs) {
   for (const r of rs.filter(r => now - new Date(r.created_at) < 30 * 864e5)) {
     const d = drillById(r.drill_id); if (!d || d.kind !== 'shots') continue;
     if (d.id === 'free-throws') { ft.m += r.makes; ft.at += r.attempts; }
-    const mk = Array.isArray(r.marks) ? r.marks : null; if (!mk || !mk.length) continue;
+    const mk = Array.isArray(r.marks) && r.marks.length === r.attempts ? r.marks : null; if (!mk || !mk.length) continue; // older saves kept only the makes: no shot order, skip
     mk.forEach((v, i) => {
       const made = v > 0 ? 1 : 0; const h = half[i < mk.length / 2 ? 0 : 1]; h[0] += made; h[1]++;
       if (d.spots) { const per = d.n / d.spots.length, sp = d.spots[Math.min(d.spots.length - 1, Math.floor(i / per))]; const key = sp.replace(/^Top$/, 'Top of the key') + (d.id === 'around-world' ? ' 3' : ''); const s = spots[key] || (spots[key] = [0, 0]); s[0] += made; s[1]++; }
@@ -1179,6 +1179,20 @@ function coachCard(rs, box) {
   const head = S.w.at ? `<b>${S.w.p}%</b> on ${S.w.at} shots this week${S.pw.at ? ` <span class="${S.w.p >= S.pw.p ? 'up' : 'dn'}">${S.w.p >= S.pw.p ? '▲' : '▼'} ${Math.abs(S.w.p - S.pw.p)}</span>` : ''}` : 'Shoot a drill and your coach starts learning your game.';
   box.innerHTML = `<a class="card coach" href="#/report"><span class="eyebrow">YOUR COACH</span><span class="coach-h">${head}</span><span class="mu">Next workout: ${plan.map(p => esc(drillById(p.id).name)).join(' · ')}</span><span class="coach-go">See your report ›</span></a>`;
 }
+
+// Progress over time: one small chart per drill you've done at least twice (last 10 sessions, oldest to newest).
+function progressCharts(rs) {
+  const by = {}; for (const r of rs.slice().reverse()) (by[r.drill_id] = by[r.drill_id] || []).push(r);
+  const rows = Object.entries(by).filter(([id, l]) => l.length >= 2 && drillById(id)).map(([id, l]) => {
+    const d = drillById(id), L = l.slice(-10), val = r => d.kind === 'shots' ? Math.round(r.makes / Math.max(1, r.attempts) * 100) : r.makes;
+    const vs = L.map(val), lo = Math.max(0, Math.min(...vs) - 5), mx = Math.max(...vs) + 5 - lo, W = 220, H = 56, step = vs.length > 1 ? W / (vs.length - 1) : W; // zoom to the range so small gains show
+    const pts = vs.map((v, i) => `${(i * step).toFixed(1)},${(H - 6 - (v - lo) / mx * (H - 12)).toFixed(1)}`).join(' ');
+    const ch = vs[vs.length - 1] - vs[0], unit = d.kind === 'shots' ? '%' : '';
+    return `<div class="pg"><div class="pg-l"><b>${esc(d.name)}</b><span class="mu">${L.length} sessions · <span class="${ch >= 0 ? 'up' : 'dn'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}${unit}</span></span></div>
+      <svg viewBox="-4 0 ${W + 8} ${H}" class="pg-c" aria-label="${esc(d.name)} trend"><polyline points="${pts}" fill="none" stroke="var(--o)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${vs.map((v, i) => `<circle cx="${(i * step).toFixed(1)}" cy="${(H - 6 - (v - lo) / mx * (H - 12)).toFixed(1)}" r="${i === vs.length - 1 ? 4.5 : 2.5}" fill="${i === vs.length - 1 ? 'var(--o)' : '#fff'}"/>`).join('')}</svg><b class="pg-v">${vs[vs.length - 1]}${unit}</b></div>`;
+  });
+  return rows.length ? `<h2>Progress</h2>${rows.join('')}` : '';
+}
 async function reportPage() {
   if (!ME) return go('#/login?next=' + encodeURIComponent('#/report'));
   const rs = await drills.mine(ME.id).catch(() => []); const S = coachStats(rs), plan = coachPlan(S);
@@ -1189,6 +1203,7 @@ async function reportPage() {
     <h2>Shooting by spot</h2>${S.sp.length ? S.sp.slice().sort((a, b) => b.p - a.p).map(s => bar(s.k.replace(/ 3$/, ' (3)'), s.p, `${s.m} of ${s.at}`, s === S.sp[0] && s.p < 55)).join('') : '<p class="mu">Shoot 5-Spot, Elbow Pull-Ups or Around the World and your spots show up here.</p>'}
     ${S.ft != null ? `<h2>Free throws</h2>${bar('Last 30 days', S.ft, S.ft >= 75 ? 'Good stroke' : 'Room to grow', S.ft < 70)}` : ''}
     ${S.tired ? `<h2>Late in drills</h2>${bar('First half of each drill', S.tired.a, 'fresh', false)}${bar('Second half', S.tired.b, S.tired.b <= S.tired.a - 8 ? 'you fade when tired' : 'you hold up', S.tired.b <= S.tired.a - 8)}` : ''}
+    ${progressCharts(rs)}
     <h2>Bests</h2><div class="dr-bests">${Object.values(S.best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('') || '<span class="mu">None yet.</span>'}</div>
     <a class="btn g w" href="#/drills" style="margin-top:16px">All drills</a>`;
   track('report_open', { n: rs.length });
@@ -1634,7 +1649,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261208b');
+    const S = await import('./spot.js?v=20261208c');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -1660,7 +1675,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261208b');
+  const S = await import('./spot.js?v=20261208c');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
