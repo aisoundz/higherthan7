@@ -318,3 +318,29 @@ export async function hype(videoBlob, o, onProgress) {
   for (const p of [inp, out, beat, ...pngs.map(x => x[1])]) { if (p) try { await f.deleteFile(p); } catch (e) { /* gone */ } }
   return { video, poster: null, dur: TOT, hit: H };
 }
+
+// Reel export: any drill video as a 720x1280 vertical clip for Reels and TikTok.
+// Blurred copy of the video behind, the whole video in the middle, a full-frame PNG card on top (logo, score, handle).
+// Longer than 30 seconds: sped up to fit 30, with a Jamoja beat under it instead of the gym sound.
+export async function vertical(videoBlob, png, o, onProgress) {
+  const f = await ensure();
+  const id = ++seq, inp = `/vi${id}.mp4`, ov = `/vo${id}.png`, out = `/vx${id}.mp4`, beat = o.beat ? `/vb${id}.m4a` : null;
+  await f.writeFile(inp, new Uint8Array(await videoBlob.arrayBuffer()));
+  await f.writeFile(ov, new Uint8Array(png));
+  if (beat) await f.writeFile(beat, new Uint8Array(o.beat));
+  const D = Math.max(1, o.dur || 30), sp = D > 30 ? D / 30 : 1, T = Math.min(30, D / sp);
+  const v = `[0:v]setpts=PTS/${sp.toFixed(3)},fps=30,setsar=1,split=2[a][b];[a]scale=144:256:force_original_aspect_ratio=increase,crop=144:256,boxblur=6:2,scale=720:1280,eq=brightness=-0.18[bg];[b]scale=720:1280:force_original_aspect_ratio=decrease,setsar=1[fg];[bg][fg]overlay=x=(W-w)/2:y='max(0,(H-h)/2-140)'[m];[m][1:v]overlay=0:0,format=yuv420p[v]`;
+  const enc = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p', '-t', T.toFixed(2), '-movflags', '+faststart', out];
+  const prog = ({ progress }) => onProgress && onProgress(Math.max(0, Math.min(1, progress)));
+  f.on('progress', prog);
+  let rc;
+  try {
+    if (beat) rc = await f.exec(['-i', inp, '-i', ov, '-i', beat, '-filter_complex', `${v};[2:a]atrim=0:${T.toFixed(2)},asetpts=PTS-STARTPTS,volume=0.6,afade=t=out:st=${Math.max(0, T - 1).toFixed(2)}:d=1[x]`, '-map', '[v]', '-map', '[x]', '-c:a', 'aac', '-b:a', '128k', ...enc]);
+    else rc = await f.exec(['-i', inp, '-i', ov, '-filter_complex', v, '-map', '[v]', '-map', '0:a?', '-c:a', 'aac', '-b:a', '96k', ...enc]);
+    if (rc !== 0) { try { await f.deleteFile(out); } catch (e) { /* none */ } rc = await f.exec(['-i', inp, '-i', ov, '-filter_complex', v, '-map', '[v]', '-an', ...enc]); }
+  } finally { f.off('progress', prog); }
+  const clean = async () => { for (const p of [inp, ov, out, beat]) { if (p) try { await f.deleteFile(p); } catch (e) { /* gone */ } } };
+  if (rc !== 0) { await clean(); throw new Error('Could not make the Reel from this video.'); }
+  const data = await f.readFile(out); await clean();
+  return new Blob([data], { type: 'video/mp4' });
+}

@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261208c';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261208d';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -75,6 +75,7 @@ export const auth = {
 
 export const profiles = {
   async byId(id) { if (sb) return chk(await sb.from('profiles').select('*').eq('id', id).maybeSingle()); return M.profiles[id] || null; },
+  async byIds(ids) { ids = [...new Set(ids)].filter(Boolean); if (!ids.length) return []; if (sb) return chk(await sb.from('profiles').select('id,name,handle,avatar,level').in('id', ids)); return ids.map(i => M.profiles[i]).filter(Boolean); },
   async byHandle(h) { if (sb) return chk(await sb.from('profiles').select('*').eq('handle', h).maybeSingle()); return Object.values(M.profiles).find(p => p.handle === h) || null; },
   async save(p) {
     if (sb) return chk(await sb.from('profiles').upsert(p).select().single());
@@ -165,6 +166,15 @@ export const drills = {
   async add(r) { if (sb) return chk(await sb.from('drill_results').insert(r).select().single()); const x = { id: uid(), created_at: now(), user_id: M.session.id, ...r }; M.drills = M.drills || []; M.drills.push(x); await save(); return x; },
   async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified,marks').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
+  // Leaderboard rows: every result for one drill since a time (optionally at one court). Ranked in the app.
+  async board(drill_id, since, place) {
+    if (sb) { let q = sb.from('drill_results').select('id,user_id,drill_id,makes,attempts,verified,place,created_at').eq('drill_id', drill_id).gte('created_at', since); if (place) q = q.eq('place', place); return chk(await q.order('makes', { ascending: false }).limit(300)); }
+    return (M.drills || []).filter(x => x.drill_id === drill_id && x.created_at >= since && (!place || x.place === place));
+  },
+  async atCourt(place, since) {
+    if (sb) return chk(await sb.from('drill_results').select('id,user_id,drill_id,makes,attempts,verified,place,created_at').eq('place', place).gte('created_at', since).order('makes', { ascending: false }).limit(300));
+    return (M.drills || []).filter(x => x.place === place && x.created_at >= since);
+  },
 };
 
 // Battles: challenge someone to a drill. You shoot first, they have 48 hours to beat your makes.
