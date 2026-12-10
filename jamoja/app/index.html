@@ -494,20 +494,21 @@ h2{margin:var(--s5) 0 var(--s3)}
 .ss-hud[hidden]{display:none}.ss-hud{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.15) 45%,rgba(0,0,0,.6));text-align:center;pointer-events:none;padding:16px}.ss-bl{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--o)}.ss-sp{font:400 44px/1.05 var(--hd);color:#fff;max-width:92%}.ss-t{font-size:64px}.ss-nx{font-size:14px;color:#d6d6db}
 .ssc{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink);border-color:var(--o)}.ssc .mu{font-size:13px}.ss-lv{font-size:13px;margin:0 0 10px}.ss-gp{color:var(--o);font-weight:800;margin:6px 0 0}.ss-wait{font-size:13px}.ss-scan{position:fixed;left:0;bottom:0;width:4px;height:4px;overflow:hidden;opacity:.01;pointer-events:none}.ss .ss-res{width:100%}
 .ss-st{font-size:34px;color:var(--o);letter-spacing:4px;margin:6px 0 0}.ss-st span{color:var(--ln)}.ss-lvn{font-size:13px;margin:4px 0 0}.ssc-s{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;font-weight:700;margin-top:4px}
+.hs-stage{position:relative;flex:1;min-height:52vh;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 40%,rgba(255,90,31,.22),#0d0d10 70%);margin:0 12px;transition:background .3s}.hs-stage.rest{background:radial-gradient(circle at 50% 40%,rgba(120,160,255,.16),#0d0d10 70%)}.hs-stage .ss-hud{background:none}.hs-stage .ss-sp{font-size:52px}.ss-ty a{font-weight:800}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261210b';
+<script>window.JM_V='20261210c';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261210b"></script>
-<script type="module" src="app.js?v=20261210b"></script>
+<script src="vendor/supabase.js?v=20261210c"></script>
+<script type="module" src="app.js?v=20261210c"></script>
 </body>
 </html>

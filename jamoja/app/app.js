@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261210b';
-import * as R from './rec.js?v=20261210b';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210b';
-import { PRO_LINK } from './config.js?v=20261210b';
+import * as E from './engine.js?v=20261210c';
+import * as R from './rec.js?v=20261210c';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210c';
+import { PRO_LINK } from './config.js?v=20261210c';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261210b';
+const APP_V = '20261210c';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1120,8 +1120,8 @@ function streakInfo(rs) {
   return { n, freezes: fr };
 }
 const drillStreak = rs => streakInfo(rs).n;
-const drillScore = (d, r) => d.kind === 'shots' || d.kind === 'sess' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
-const drillLen = d => d.kind === 'sess' ? 'session' : d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
+const drillScore = (d, r) => d.kind === 'hsess' ? `${Math.round((r.secs || 0) / 60)} min` : d.kind === 'shots' || d.kind === 'sess' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
+const drillLen = d => d.kind === 'sess' || d.kind === 'hsess' ? 'session' : d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
 // ---------- Grow loop: Drill of the Day, boards, challenge links, the voice, Reels and score cards, the program.
 const DOTD_POOL = ['free-throws', 'mikan', 'five-spot', 'beat-clock-jumpers', 'elbows', 'layup-lines', 'around-world'];
 const dayKey = (d = new Date()) => d.toLocaleDateString('en-CA');
@@ -1377,24 +1377,103 @@ function blockCalls(id, secs, lvl, weak) {
 }
 function sessionPage() {
   if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/session'));
-  const q = qs(), len = +q.get('len') || 30, goal = +q.get('goal') || 0, lvl = sessLvl();
-  const plan = goal ? [['s-goal', 0]] : LEN_PLAN[len] || LEN_PLAN[30];
+  const q = qs(), hand = q.get('type') === 'handles', len = +q.get('len') || 30, goal = hand ? 0 : +q.get('goal') || 0, lvl = sessLvl();
+  const plan = hand ? H_PLAN[len] || H_PLAN[30] : goal ? [['s-goal', 0]] : LEN_PLAN[len] || LEN_PLAN[30], tq = hand ? '&type=handles' : '';
   const g = (() => { try { const x = JSON.parse(localStorage.getItem('jm.goal') || 'null'); return x && x.day === dayKey() ? x : null; } catch (e) { return null; } })();
-  V.innerHTML = `<h1>Today's session</h1><p class="mu" style="margin-top:-6px">Prop your phone once. Jamoja runs the workout and counts every shot. You just play.</p>
-    <div class="seg2">${[15, 30, 60].map(n => `<a class="${!goal && len === n ? 'on' : ''}" href="#/session?len=${n}">${n === 60 ? '1 hour' : n + ' min'}</a>`).join('')}</div>
-    <div class="seg2">${[100, 250, 500, 1000].map(n => `<a class="${goal === n ? 'on' : ''}" href="#/session?goal=${n}">${n.toLocaleString()} makes</a>`).join('')}</div>
+  V.innerHTML = `<h1>Today's session</h1><p class="mu" style="margin-top:-6px">${hand ? 'The voice calls every move, interval and combo. You just play.' : 'Prop your phone once. Jamoja runs the workout and counts every shot. You just play.'}</p>
+    <div class="seg2 ss-ty"><a class="${hand ? '' : 'on'}" href="#/session?len=${len}">🎯 Shooting</a><a class="${hand ? 'on' : ''}" href="#/session?type=handles&len=${len}">🏀 Handles</a></div>
+    <div class="seg2">${[15, 30, 60].map(n => `<a class="${!goal && len === n ? 'on' : ''}" href="#/session?len=${n}${tq}">${n === 60 ? '1 hour' : n + ' min'}</a>`).join('')}</div>
+    ${hand ? '' : `<div class="seg2">${[100, 250, 500, 1000].map(n => `<a class="${goal === n ? 'on' : ''}" href="#/session?goal=${n}">${n.toLocaleString()} makes</a>`).join('')}</div>`}
     <div class="seg2">${['rookie', 'pro', 'legend'].map(l => `<a href="#" data-lvl="${l}" class="${lvl === l ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</a>`).join('')}</div>
-    <p class="mu ss-lv">${lvl === 'rookie' ? 'Rookie: close range, spots in order, coaching after misses.' : lvl === 'pro' ? 'Pro: midrange, random spots, shots off the dribble.' : 'Legend: threes, fast random calls, game speed.'} ${goal ? '' : `Stars: ${STAR_BAR[lvl].map((x, k) => '★'.repeat(k + 1) + ' ' + x + '%').join(' · ')}. ${lvlNote(lvl)}`}</p>
+    <p class="mu ss-lv">${hand ? (lvl === 'rookie' ? 'Rookie: strong hand first, slower calls, longer rests.' : lvl === 'pro' ? 'Pro: both hands, 3-move combos, faster calls.' : 'Legend: two balls, long combos, very fast calls.') : lvl === 'rookie' ? 'Rookie: close range, spots in order, coaching after misses.' : lvl === 'pro' ? 'Pro: midrange, random spots, shots off the dribble.' : 'Legend: threes, fast random calls, game speed.'} ${goal || hand ? '' : `Stars: ${STAR_BAR[lvl].map((x, k) => '★'.repeat(k + 1) + ' ' + x + '%').join(' · ')}. ${lvlNote(lvl)}`}</p>
     ${goal ? `<div class="card"><b>${goal.toLocaleString()} makes</b><p class="mu" style="margin:6px 0 0">Shoot in 5-minute sets. Jamoja counts each set from the video while you shoot the next one, and calls a new spot every 2 minutes. Stop any time: today's makes are saved and you can finish later.${g && g.goal === goal ? ` <b style="color:#fff">Today so far: ${g.made} of ${goal}.</b>` : ''}</p></div>`
-    : `<div class="list cplan">${plan.map(([id, s], i) => `<div class="cp"><span class="cp-n">${i + 1}</span><span class="cp-t"><b>${esc(drillById(id).name.replace('Session: ', ''))}</b><span class="mu">${Math.round(s / 60)} min · ${esc(drillById(id).how)}</span></span></div>`).join('')}</div>`}
+    : `<div class="list cplan">${plan.map(([id, s], i) => `<div class="cp"><span class="cp-n">${i + 1}</span><span class="cp-t"><b>${esc(drillById(id).name.replace(/^(Session|Handles): /, ''))}</b><span class="mu">${Math.round(s / 60)} min · ${esc(drillById(id).how)}</span></span></div>`).join('')}</div>`}
     <button class="btn w" data-start style="margin-top:14px">Start</button>
     <p class="mu" style="font-size:12px;margin-top:10px">Keep the screen on and the phone plugged in for long sessions. Your counts arrive block by block.</p>`;
   V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem('jm.lvl', a.dataset.lvl); } catch (er) { /* private */ } sessionPage(); });
-  V.querySelector('[data-start]').onclick = async () => { const rs = await drills.mine(ME.id).catch(() => []), S = coachStats(rs), weak = S.sp[0] && S.sp[0].k; track('session_start', { len, goal, lvl }); sessionRun({ plan, goal, lvl, weak, rs }); };
+  V.querySelector('[data-start]').onclick = hand ? () => handlesRun({ plan, lvl }) : async () => { const rs = await drills.mine(ME.id).catch(() => []), S = coachStats(rs), weak = S.sp[0] && S.sp[0].k; track('session_start', { len, goal, lvl }); sessionRun({ plan, goal, lvl, weak, rs }); };
+}
+// ---------- Handles session: the voice runs intervals, moves, combos and reads. No phone touching, no rim.
+// v1 is timed (the dribble counter is not proven yet): finishing blocks earns streak days and Grind Points.
+SESS_DRILLS.push(
+  { id: 'h-warm', name: 'Handles: Warm-up', kind: 'hsess', tag: 'Session', how: 'Pound dribbles each hand: low, high, then fast.' },
+  { id: 'h-moves', name: 'Handles: Stationary Moves', kind: 'hsess', tag: 'Session', how: 'One move at a time on the clock, both hands.' },
+  { id: 'h-two', name: 'Handles: Two Ball', kind: 'hsess', tag: 'Session', how: 'Two balls at once. Rookie: weak hand only, one ball.' },
+  { id: 'h-combo', name: 'Handles: Combos', kind: 'hsess', tag: 'Session', how: 'The voice calls a combo. Chain the moves, then go again.' },
+  { id: 'h-move', name: 'Handles: On the Move', kind: 'hsess', tag: 'Session', how: 'Zig-zags, hesitations and retreat dribbles at full speed.' },
+  { id: 'h-eyes', name: 'Handles: Eyes Up', kind: 'hsess', tag: 'Session', how: 'Keep dribbling and react to every call. Head up, never look at the ball.' },
+  { id: 'h-surv', name: 'Handles: Survival', kind: 'hsess', tag: 'Session', how: 'The calls keep getting faster. Keep the ball alive to the buzzer.' },
+);
+const H_PLAN = {
+  15: [['h-warm', 180], ['h-moves', 420], ['h-surv', 180]],
+  30: [['h-warm', 240], ['h-moves', 480], ['h-combo', 480], ['h-eyes', 300], ['h-surv', 180]],
+  60: [['h-warm', 360], ['h-moves', 660], ['h-two', 540], ['h-combo', 660], ['h-move', 540], ['h-eyes', 420], ['h-surv', 240]],
+};
+const H_INT = { rookie: [30, 20], pro: [40, 15], legend: [45, 10] }; // work, rest seconds
+const H_MOVES = { rookie: ['Pound dribble, right hand', 'Pound dribble, left hand', 'Crossover', 'In and out, right hand', 'In and out, left hand'], pro: ['Crossover', 'Between the legs', 'Behind the back', 'In and out', 'Figure 8', 'Low pound, weak hand'], legend: ['Crossover', 'Between the legs', 'Behind the back', 'Figure 8', 'Spider dribble', 'Between, behind, cross', 'Weak hand only, everything'] };
+const H_COMBO = ['cross', 'between', 'behind', 'in and out', 'hesi', 'double cross', 'between back'];
+// Timeline for one block: [second, big text on screen, what the voice says]
+function hSchedule(id, secs, lvl) {
+  const [W, Rs] = H_INT[lvl], out = [], rot = (list, n) => list[n % list.length];
+  const intervals = (moves, say) => { for (let t = 0, i = 0; t < secs - 10; t += W + Rs, i++) { const m = rot(moves, i); out.push([t, m, say(m, i)]); if (t + W < secs - 5) out.push([t + W, 'Rest', 'Rest.']); } };
+  if (id === 'h-warm') intervals(['Pound, right hand', 'Pound, left hand', 'Low and fast, right', 'Low and fast, left', 'High and hard, both hands'], m => m + '.');
+  if (id === 'h-moves') intervals(H_MOVES[lvl], (m, i) => `${m}. ${i % 2 ? 'Push the pace.' : 'Stay low. Eyes up.'}`);
+  if (id === 'h-two') intervals(lvl === 'rookie' ? ['Weak hand pound', 'Weak hand crossover to strong and back', 'Weak hand in and out'] : ['Two balls, together', 'Two balls, alternate', 'One high, one low', 'Two-ball crossover', 'Two balls, walk forward'], m => m + '.');
+  if (id === 'h-move') intervals(['Zig-zag crossovers', 'Hesitation into a drive', 'Retreat dribble, re-attack', 'Speed dribble, then stop on a dime', 'Between the legs into a drive'], m => m + '. Full speed.');
+  if (id === 'h-combo') { const base = { rookie: 2, pro: 3, legend: 4 }[lvl]; for (let t = 0, i = 0; t < secs - 10; t += W + Rs, i++) { const len = base + Math.floor(i / 3), c = Array.from({ length: len }, (_, k) => H_COMBO[(i * 3 + k * 2) % H_COMBO.length]).join(', '); out.push([t, c, `Combo: ${c}. Go!`]); if (W > 25) out.push([t + Math.round(W / 2), c, 'Again. Faster.']); out.push([t + W, 'Rest', 'Rest.']); } }
+  if (id === 'h-eyes') { const gap = { rookie: 4, pro: 2.5, legend: 1.6 }[lvl], calls = ['Left!', 'Right!', 'Retreat!', 'Attack!', 'Cross!', 'Freeze!', 'Between!']; out.push([0, 'Eyes up', 'Eyes up. Keep dribbling and react to every call.']); for (let t = 4, i = 0; t < secs - 2; t += gap, i++) out.push([Math.round(t * 10) / 10, calls[(i * 5 + Math.floor(t)) % calls.length].replace('!', ''), calls[(i * 5 + Math.floor(t)) % calls.length]]); }
+  if (id === 'h-surv') { out.push([0, 'Survival', 'Survival. Keep it alive to the buzzer.']); const mv = ['Pound', 'Cross', 'Between', 'Behind', 'In and out']; let t = 4, gap = lvl === 'rookie' ? 4 : 3, i = 0; while (t < secs - 1) { out.push([Math.round(t * 10) / 10, mv[i % mv.length], mv[i % mv.length] + '!']); t += gap; gap = Math.max(lvl === 'legend' ? 0.9 : 1.3, gap * 0.95); i++; } }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+function handlesRun({ plan, lvl }) {
+  const el = document.createElement('div'); el.className = 'rv dr cam ss hs'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
+  const blocks = plan.map(([id, secs]) => ({ id, secs: SFAST ? Math.max(6, Math.round(secs / 30)) : secs, scale: SFAST ? 30 : 1 })), done = [];
+  let bi = 0, T = null, st = 'ready', grindTotal = null;
+  const kill = () => { clearInterval(T); VO.stop(); R.keepAwake(false); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
+  const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.ceil(s)) % 60).padStart(2, '0')}`;
+  const name = id => drillById(id).name.replace('Handles: ', '');
+  el.innerHTML = `<div class="rv-top"><b>🏀 Handles session</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
+    <div class="hs-stage"><div class="ss-hud"><div class="ss-bl"></div><div class="ss-sp">Ready</div><div class="dr-big ss-t"></div><div class="ss-nx"></div></div></div>
+    <div class="cam-p"><p class="cam-msg">Put your phone somewhere you can hear it. Space to move, a ball, and ${lvl === 'legend' ? 'a second ball for two-ball work.' : 'that\'s it.'} The voice calls every move. You never touch the phone.</p>${voChip()}
+    <div class="rv-nav"><button class="btn" data-go>Start</button></div></div>`;
+  const hud = o => { for (const [k, c] of [['bl', '.ss-bl'], ['sp', '.ss-sp'], ['t', '.ss-t'], ['nx', '.ss-nx']]) if (o[k] != null) el.querySelector(c).textContent = o[k]; };
+  const saveBlock = async (id, secs) => { done.push(id); try { await drills.add({ drill_id: id, makes: 0, attempts: 0, secs, level: lvl, place: myCourt() || null }); } catch (e) { /* offline: the streak catches up next save */ } };
+  const runBlock = () => {
+    const b = blocks[bi], sched = hSchedule(b.id, b.secs * b.scale, lvl).map(([t, big, say]) => [t / b.scale, big, say]); let ci = 0; const t0 = Date.now(), said = {};
+    st = 'run'; el.querySelector('.hs-stage').classList.remove('rest');
+    hud({ bl: `${bi + 1}/${blocks.length} · ${name(b.id)}`, nx: bi + 1 < blocks.length ? `Next: ${name(blocks[bi + 1].id)}` : 'Last block' });
+    VO.say(`${name(b.id)}. ${Math.round(b.secs * b.scale / 60)} minutes.`, true);
+    clearInterval(T); T = setInterval(() => {
+      const e = (Date.now() - t0) / 1000, left = b.secs - e; hud({ t: mmss(left) });
+      while (ci < sched.length && sched[ci][0] <= e) { const [, big, say] = sched[ci++]; hud({ sp: big }); el.querySelector('.hs-stage').classList.toggle('rest', big === 'Rest'); VO.say(say, b.id === 'h-eyes' || b.id === 'h-surv'); }
+      const l = Math.ceil(left); if (l <= 3 && l > 0 && !said[l] && !['h-eyes', 'h-surv'].includes(b.id)) { said[l] = 1; VO.say(String(l)); }
+      if (left <= 0) { clearInterval(T); saveBlock(b.id, Math.round(b.secs * b.scale)); bi++; if (bi >= blocks.length) return end(); rest(); }
+    }, 100);
+  };
+  const rest = () => { st = 'rest'; let n = SFAST ? 3 : 20; el.querySelector('.hs-stage').classList.add('rest'); hud({ bl: 'Water break', sp: `Next: ${name(blocks[bi].id)}`, t: mmss(n), nx: drillById(blocks[bi].id).how }); VO.say(`Water break. ${name(blocks[bi].id)} next.`, true);
+    clearInterval(T); T = setInterval(() => { n--; hud({ t: mmss(n) }); if (n <= 3 && n > 0) VO.say(String(n)); if (n <= 0) { clearInterval(T); runBlock(); } }, 1000); };
+  const end = async (early) => {
+    clearInterval(T); st = 'done'; R.keepAwake(false); VO.say(early ? 'Session ended. Good work.' : "That's the session. Your handle got better today.", true);
+    try { grindTotal = await drills.grind(ME.id); } catch (e) { /* offline */ }
+    const mins = Math.round(blocks.filter(b => done.includes(b.id)).reduce((a, b) => a + b.secs * b.scale, 0) / 60);
+    el.querySelector('.hs-stage').hidden = true;
+    el.querySelector('.cam-p').innerHTML = `<div class="dr-res"><div class="dr-big">${mins} min</div><p class="mu">of ball handling · ${lvl[0].toUpperCase() + lvl.slice(1)}</p><p class="ss-gp">+${done.length * 10} Grind Points${grindTotal != null ? ` · ${grindTotal.toLocaleString()} total` : ''}</p></div>
+      <div class="list cplan">${blocks.map((b, i) => `<div class="cp"><span class="cp-n">${done.includes(b.id) ? '✓' : i + 1}</span><span class="cp-t"><b>${esc(name(b.id))}</b><span class="mu">${done.includes(b.id) ? 'Done' : 'Skipped'} · ${Math.round(b.secs * b.scale / 60)} min</span></span></div>`).join('')}</div>
+      <p class="mu" style="font-size:12px">Rep counts, tempo scores and Survival records come once the camera can count dribbles.</p>
+      <div class="rv-nav"><button class="btn" data-x>Done</button></div>`;
+    track('handles_done', { lvl, blocks: done.length, mins });
+  };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.vo !== undefined) { VO.next(); b.outerHTML = voChip(); return; }
+    if (b.dataset.end !== undefined) { if (!confirmIn(b)) return; return end(true); }
+    if (b.dataset.x !== undefined) { if ((st === 'run' || st === 'rest') && !confirmIn(b)) return; LIVE_OV.delete(kill); kill(); return route(); }
+    if (b.dataset.go !== undefined && st === 'ready') { R.keepAwake(true); el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">Just play. The voice calls every move and the clock runs itself.</p><div class="rv-nav"><button class="btn g" data-end>End session early</button></div>`; track('handles_start', { lvl, blocks: blocks.length }); runBlock(); }
+  });
 }
 async function sessionCard(box) {
   if (!box) return;
-  const lv = sessLvl(), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION · ${lv.toUpperCase()}</span><b>Prop your phone. Jamoja runs the workout.</b><span class="mu">15 min · 30 min · 1 hour · or a make goal ›</span>${x}</a>`; };
+  const lv = sessLvl(), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION · ${lv.toUpperCase()}</span><b>Jamoja runs the workout. You just play.</b><span class="mu">Shooting or handles · 15 min · 30 min · 1 hour ›</span>${x}</a>`; };
   draw(); if (!ME) return;
   const [rs, gp] = await Promise.all([drills.mine(ME.id).catch(() => []), drills.grind(ME.id).catch(() => null)]); if (!box.isConnected) return;
   const si = streakInfo(rs);
@@ -2071,7 +2150,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261210b');
+    const S = await import('./spot.js?v=20261210c');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -2097,7 +2176,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261210b');
+  const S = await import('./spot.js?v=20261210c');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
