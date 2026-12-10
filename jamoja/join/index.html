@@ -1,29 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Join Anis on Jamoja</title>
-<meta name="description" content="The new app for athletes. Post your plays, film your runs and get your highlights. Free, takes 20 seconds.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Jamoja">
-<meta property="og:url" content="https://biz.higherthan7.com/jamoja/join/">
-<meta property="og:title" content="Join Anis on Jamoja">
-<meta property="og:description" content="The new app for athletes. Post your plays, film your runs and get your highlights. Free, takes 20 seconds.">
-<meta property="og:image" content="https://biz.higherthan7.com/jamoja/join/card3.jpg">
-<meta property="og:image:secure_url" content="https://biz.higherthan7.com/jamoja/join/card3.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jamoja. Where athletes get seen.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Join Anis on Jamoja">
-<meta name="twitter:image" content="https://biz.higherthan7.com/jamoja/join/card3.jpg">
-<meta name="theme-color" content="#0a0a0b">
-<style>body{margin:0;background:#0a0a0b;color:#f5f5f4;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#ff5a1f}</style>
-</head>
-<body>
-<p>Opening Jamoja… <a id="go" href="../app/#/login?mode=up&amp;next=%23%2Fu%2Ftrueballer">Tap here if nothing happens</a></p>
-<script>location.replace(document.getElementById('go').href);</script>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jamoja has moved to jamoja.io</title><meta name="robots" content="noindex"><link rel="canonical" href="https://jamoja.io/join/">
+<meta http-equiv="refresh" content="3;url=https://jamoja.io/join/">
+<script>
+// Jamoja moved to jamoja.io. Carry this phone's Jamoja settings (levels, program, rim spots, goals) and keep the page and route.
+(function () { var c = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^jm\./.test(k)) c[k] = localStorage.getItem(k); } } catch (e) {}
+  var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(v|carry)=/.test(x); });
+  try { if (Object.keys(c).length) q.push('carry=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c)))))); } catch (e) {}
+  location.replace('https://jamoja.io/join/' + (q.length ? '?' + q.join('&') : '') + location.hash); })();
+</script></head>
+<body style="background:#0a0a0b;color:#fff;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">
+<p>Jamoja has moved to <a style="color:#ff5a1f" href="https://jamoja.io/join/">jamoja.io</a>.</p></body></html>
