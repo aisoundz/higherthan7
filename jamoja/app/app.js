@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261210a';
-import * as R from './rec.js?v=20261210a';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210a';
-import { PRO_LINK } from './config.js?v=20261210a';
+import * as E from './engine.js?v=20261210b';
+import * as R from './rec.js?v=20261210b';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210b';
+import { PRO_LINK } from './config.js?v=20261210b';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261210a';
+const APP_V = '20261210b';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -1106,12 +1106,20 @@ const pctOf = (m, a) => a ? Math.round(m / a * 100) : 0;
 // Best per drill: shots drills by makes (same attempts every time), clock drills by makes too.
 function drillBests(rs) { const b = {}; for (const r of rs) if (!b[r.drill_id] || r.makes > b[r.drill_id].makes) b[r.drill_id] = r; return b; }
 // Day streak: days in a row (ending today or yesterday) with at least one drill.
-function drillStreak(rs) {
+// Streak with rest days built in: every 7 training days earns a freeze (hold 2 at most). A missed day uses one, so a rest day never breaks the streak.
+function streakInfo(rs) {
   const days = new Set(rs.map(r => new Date(r.created_at).toLocaleDateString('en-CA')));
-  let n = 0; const d = new Date(); if (!days.has(d.toLocaleDateString('en-CA'))) d.setDate(d.getDate() - 1);
-  while (days.has(d.toLocaleDateString('en-CA'))) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+  const d = new Date(); if (!days.has(d.toLocaleDateString('en-CA'))) d.setDate(d.getDate() - 1);
+  // Walk back to the start of the run, spending freezes on single missed days.
+  const back = []; let gap = 0; const c = new Date(d);
+  for (let i = 0; i < 400; i++) { const k = c.toLocaleDateString('en-CA'); if (days.has(k)) { back.push(1); gap = 0; } else { gap++; if (gap > 1 || !back.length) break; back.push(0); } c.setDate(c.getDate() - 1); }
+  while (back.length && back[back.length - 1] === 0) back.pop();
+  // Replay forward: earn a freeze every 7 trained days, spend one per rest day. Out of freezes = the run starts after that day.
+  let fr = 0, n = 0, trained = 0;
+  for (const x of back.reverse()) { if (x) { n++; trained++; if (trained % 7 === 0) fr = Math.min(2, fr + 1); } else if (fr > 0) { fr--; n++; } else { n = 0; trained = 0; } }
+  return { n, freezes: fr };
 }
+const drillStreak = rs => streakInfo(rs).n;
 const drillScore = (d, r) => d.kind === 'shots' || d.kind === 'sess' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
 const drillLen = d => d.kind === 'sess' ? 'session' : d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
 // ---------- Grow loop: Drill of the Day, boards, challenge links, the voice, Reels and score cards, the program.
@@ -1334,6 +1342,25 @@ const LEN_PLAN = { // seconds per block
   30: [['s-warm', 240], ['s-main', 600], ['s-game', 480], ['s-ft', 300]],
   60: [['s-warm', 480], ['s-main', 900], ['s-game', 900], ['s-weak', 720], ['s-ft', 420]],
 };
+const spotKey = sp => sp.replace(/^Top three$/, 'Top of the key 3').replace(/ three$/, ' 3').replace(/^Top$/, 'Top of the key');
+const spotMatch = (list, weak) => { if (!weak) return null; const w = weak.toLowerCase().replace(/ 3$/, ''); return list.find(s => spotKey(s).toLowerCase().replace(/ 3$/, '') === w) || list.find(s => s.toLowerCase().startsWith(w.split(' ')[0] + ' ' + (w.split(' ')[1] || ''))) || null; };
+// Stars: session shooting % against the level's bar. Two 3-star sessions in a row move you up, two 0 or 1-star sessions move you back.
+const STAR_BAR = { rookie: [40, 55, 70], pro: [35, 48, 60], legend: [30, 42, 55] }, LVLS = ['rookie', 'pro', 'legend'];
+const starsFor = (lvl, p) => STAR_BAR[lvl].filter(x => p >= x).length;
+const lvlHist = () => { try { return JSON.parse(localStorage.getItem('jm.lvlh') || '[]'); } catch (e) { return []; } };
+function lvlAfter(lvl, stars) { // record this session, return the level change if any
+  const h = lvlHist(); h.push({ at: Date.now(), lvl, stars }); try { localStorage.setItem('jm.lvlh', JSON.stringify(h.slice(-30))); } catch (e) { /* private */ }
+  const mine = h.filter(x => x.lvl === lvl).slice(-2), i = LVLS.indexOf(lvl);
+  let to = null; if (mine.length === 2 && mine.every(x => x.stars === 3) && i < 2) to = LVLS[i + 1]; else if (mine.length === 2 && mine.every(x => x.stars <= 1) && i > 0) to = LVLS[i - 1];
+  if (to) { try { localStorage.setItem('jm.lvl', to); localStorage.setItem('jm.lvlh', JSON.stringify(h.concat([{ at: Date.now(), lvl: to, start: 1 }]).slice(-30))); } catch (e) { /* private */ } }
+  return to;
+}
+function lvlNote(lvl) { // where you stand at this level
+  const h = lvlHist(), last = h.filter(x => x.lvl === lvl && x.stars != null).slice(-1)[0], i = LVLS.indexOf(lvl);
+  if (last && last.stars === 3 && i < 2) return `One more 3-star session moves you up to ${LVLS[i + 1][0].toUpperCase() + LVLS[i + 1].slice(1)}.`;
+  if (last && last.stars <= 1 && i > 0) return `One more tough session and we'll drop back to ${LVLS[i - 1][0].toUpperCase() + LVLS[i - 1].slice(1)} to rebuild.`;
+  return i < 2 ? `Two 3-star sessions in a row move you up.` : 'Top level. Stack 3-star sessions.';
+}
 const SFAST = /[?&]mock=1/.test(location.search) && /[?&]fast=1/.test(location.search); // test mode: minutes become seconds
 const sessLvl = () => { try { return localStorage.getItem('jm.lvl') || 'pro'; } catch (e) { return 'pro'; } };
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -1341,9 +1368,9 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 function blockCalls(id, secs, lvl, weak) {
   const sp = SPOTS[lvl], c = [];
   if (id === 's-warm') { c.push([0, 'Form shots. One hand, close to the rim. Smooth.']); c.push([Math.round(secs / 2), 'Step back to the elbows. Easy midrange.']); }
-  if (id === 's-main') { let order = lvl === 'rookie' ? sp.slice() : shuffle(sp); const w = weak && sp.find(s => s.toLowerCase().includes(weak.toLowerCase().replace(/ three$/, ''))); if (w) order = [w, ...order.filter(s => s !== w), w]; const step = Math.round(secs / order.length); order.forEach((s, i) => c.push([i * step, s + '.'])); }
+  if (id === 's-main') { let order = lvl === 'rookie' ? sp.slice() : shuffle(sp); const w = spotMatch(sp, weak); if (w) order = [w, ...order.filter(s => s !== w), w]; const step = Math.round(secs / order.length); order.forEach((s, i) => c.push([i * step, s + '.'])); }
   if (id === 's-game') { const step = lvl === 'legend' ? 12 : lvl === 'pro' ? 18 : 25, how = lvl === 'rookie' ? ['Catch and shoot.'] : ['Catch and shoot.', 'One dribble, pull up.', 'Shot fake, one dribble.']; for (let t = 0; t < secs - 5; t += step) c.push([t, `${sp[Math.floor(Math.random() * sp.length)]}. ${how[Math.floor(Math.random() * how.length)]}`]); }
-  if (id === 's-weak') { const w = (weak && sp.find(s => s.toLowerCase().includes(weak.toLowerCase()))) || sp[1]; c.push([0, `${w}. This is your weak spot. Every rep counts.`]); c.push([Math.round(secs / 2), `Still ${w}. Same shot, game speed.`]); }
+  if (id === 's-weak') { const w = spotMatch(sp, weak) || sp[1]; c.push([0, `${w}. This is your weak spot. Every rep counts.`]); c.push([Math.round(secs / 2), `Still ${w}. Same shot, game speed.`]); }
   if (id === 's-ft') c.push([0, 'Free throw line. Your legs are tired. Same routine every shot.']);
   if (id === 's-goal') { const order = lvl === 'rookie' ? sp : shuffle(sp); for (let t = 0, i = 0; t < secs; t += 120, i++) c.push([t, order[i % order.length] + '.']); }
   return c;
@@ -1357,7 +1384,7 @@ function sessionPage() {
     <div class="seg2">${[15, 30, 60].map(n => `<a class="${!goal && len === n ? 'on' : ''}" href="#/session?len=${n}">${n === 60 ? '1 hour' : n + ' min'}</a>`).join('')}</div>
     <div class="seg2">${[100, 250, 500, 1000].map(n => `<a class="${goal === n ? 'on' : ''}" href="#/session?goal=${n}">${n.toLocaleString()} makes</a>`).join('')}</div>
     <div class="seg2">${['rookie', 'pro', 'legend'].map(l => `<a href="#" data-lvl="${l}" class="${lvl === l ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</a>`).join('')}</div>
-    <p class="mu ss-lv">${lvl === 'rookie' ? 'Rookie: close range, spots in order, coaching after misses.' : lvl === 'pro' ? 'Pro: midrange, random spots, shots off the dribble.' : 'Legend: threes, fast random calls, game speed.'}</p>
+    <p class="mu ss-lv">${lvl === 'rookie' ? 'Rookie: close range, spots in order, coaching after misses.' : lvl === 'pro' ? 'Pro: midrange, random spots, shots off the dribble.' : 'Legend: threes, fast random calls, game speed.'} ${goal ? '' : `Stars: ${STAR_BAR[lvl].map((x, k) => '★'.repeat(k + 1) + ' ' + x + '%').join(' · ')}. ${lvlNote(lvl)}`}</p>
     ${goal ? `<div class="card"><b>${goal.toLocaleString()} makes</b><p class="mu" style="margin:6px 0 0">Shoot in 5-minute sets. Jamoja counts each set from the video while you shoot the next one, and calls a new spot every 2 minutes. Stop any time: today's makes are saved and you can finish later.${g && g.goal === goal ? ` <b style="color:#fff">Today so far: ${g.made} of ${goal}.</b>` : ''}</p></div>`
     : `<div class="list cplan">${plan.map(([id, s], i) => `<div class="cp"><span class="cp-n">${i + 1}</span><span class="cp-t"><b>${esc(drillById(id).name.replace('Session: ', ''))}</b><span class="mu">${Math.round(s / 60)} min · ${esc(drillById(id).how)}</span></span></div>`).join('')}</div>`}
     <button class="btn w" data-start style="margin-top:14px">Start</button>
@@ -1365,13 +1392,17 @@ function sessionPage() {
   V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem('jm.lvl', a.dataset.lvl); } catch (er) { /* private */ } sessionPage(); });
   V.querySelector('[data-start]').onclick = async () => { const rs = await drills.mine(ME.id).catch(() => []), S = coachStats(rs), weak = S.sp[0] && S.sp[0].k; track('session_start', { len, goal, lvl }); sessionRun({ plan, goal, lvl, weak, rs }); };
 }
-function sessionCard(box) {
+async function sessionCard(box) {
   if (!box) return;
-  box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION</span><b>Prop your phone. Jamoja runs the workout.</b><span class="mu">15 min · 30 min · 1 hour · or a make goal ›</span></a>`;
+  const lv = sessLvl(), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION · ${lv.toUpperCase()}</span><b>Prop your phone. Jamoja runs the workout.</b><span class="mu">15 min · 30 min · 1 hour · or a make goal ›</span>${x}</a>`; };
+  draw(); if (!ME) return;
+  const [rs, gp] = await Promise.all([drills.mine(ME.id).catch(() => []), drills.grind(ME.id).catch(() => null)]); if (!box.isConnected) return;
+  const si = streakInfo(rs);
+  draw(`<span class="ssc-s"><span>🔥 ${si.n}-day streak</span>${si.freezes ? `<span title="Rest days that won't break your streak. You earn one every 7 training days.">🧊 ${si.freezes} rest day${si.freezes > 1 ? 's' : ''}</span>` : ''}${gp != null ? `<span>⚡ ${gp.toLocaleString()} Grind Points</span>` : ''}</span>`);
 }
 function sessionRun({ plan, goal, lvl, weak, rs }) {
   const el = document.createElement('div'); el.className = 'rv dr cam ss'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
-  let stream = null, rec = null, buf = [], rim = null, st = 'setup', bi = 0, T = null, t0 = 0, calls = [], ci = 0, type = '', made = 0, setN = 0, stopAsked = false;
+  let stars = null, moved = null, grindTotal = null, stream = null, rec = null, buf = [], rim = null, st = 'setup', bi = 0, T = null, t0 = 0, calls = [], ci = 0, type = '', made = 0, setN = 0, stopAsked = false;
   const court = myCourt(), rimKey = 'jm.rim.' + (court || 'any');
   try { const r = JSON.parse(localStorage.getItem(rimKey) || 'null'); if (r && r.x) rim = r; } catch (e) { /* none */ }
   const results = []; let queue = Promise.resolve();
@@ -1400,9 +1431,9 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
   });
   const hud = (o) => { const h = el.querySelector('.ss-hud'); if (o.bl != null) h.querySelector('.ss-bl').textContent = o.bl; if (o.sp != null) h.querySelector('.ss-sp').textContent = o.sp; if (o.t != null) h.querySelector('.ss-t').textContent = o.t; if (o.nx != null) h.querySelector('.ss-nx').textContent = o.nx; };
   // Count a finished block from its video in the background, then save it.
-  const countBlock = (id, blob, secs, n) => { queue = queue.then(async () => {
+  const countBlock = (id, blob, secs, n, cl) => { queue = queue.then(async () => {
     const url = URL.createObjectURL(blob); let shots = [];
-    try { shots = await scanShots(url, rim, 1, null, scanHost) || []; } catch (e) { shots = null; }
+    try { shots = SFAST && /[?&]fakeshots=1/.test(location.search) ? Array.from({ length: 12 }, (_, k) => ({ t: k * secs / 12 / (SFAST ? 30 : 1), made: k % 3 !== 0 })) : await scanShots(url, rim, 1, null, scanHost) || []; } catch (e) { shots = null; } // fakeshots: test mode only
     const mk = shots ? shots.filter(x => x.made).length : 0, at = shots ? shots.length : 0;
     const res = { id, mk, at, secs, ok: !!shots, blob, url, n };
     results.push(res);
@@ -1411,7 +1442,8 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
       try {
         const key = `${ME.id}/drills/${Date.now()}-${id}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; let up = blob.size < 49 * 1048576;
         if (up) { try { await Promise.race([storage.upload(key, blob, (type || 'video/webm').split(';')[0]), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 60000))]); } catch (e2) { up = false; } }
-        await drills.add({ drill_id: id, makes: mk, attempts: at, secs, verified: up, video_path: up ? key : null, marks: shots.map(x => x.made ? x.t : -Math.max(0.1, x.t)), place: court || null });
+        const spotAt = t => { if (!cl || ['s-warm', 's-ft'].includes(id)) return null; let s = null; for (const [ct, line] of cl) { if (ct <= t + 1) s = line.split('.')[0]; else break; } return s; };
+        await drills.add({ drill_id: id, makes: mk, attempts: at, secs, verified: up, video_path: up ? key : null, marks: shots.map(x => x.made ? x.t : -Math.max(0.1, x.t)), shot_spots: shots.map(x => spotAt(x.t)), level: lvl, place: court || null });
         res.saved = true; res.verified = up;
       } catch (e) { res.err = e.message; }
     }
@@ -1434,7 +1466,7 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
       while (ci < calls.length && calls[ci][0] <= el2) { const [, line] = calls[ci++]; hud({ sp: line.split('.')[0] }); VO.say(line); }
       if (left === 60 && !said[60]) { said[60] = 1; VO.say('One minute left.'); }
       if (left <= 3 && left > 0 && !said[left]) { said[left] = 1; VO.say(String(left)); }
-      if (left <= 0 && st === 'run') { clearInterval(T); const blob = await stopRec(); countBlock(id, blob, secs, setN || bi + 1); nextBlock(); }
+      if (left <= 0 && st === 'run') { clearInterval(T); const cl = calls.slice(), blob = await stopRec(); countBlock(id, blob, secs, setN || bi + 1, cl); nextBlock(); }
     }, 250);
   };
   const nextBlock = () => {
@@ -1448,20 +1480,24 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
     clearInterval(T); T = setInterval(() => { n--; hud({ t: mmss(n) }); if (n <= 3 && n > 0) VO.say(String(n)); if (n <= 0) { clearInterval(T); st = 'run'; then(); } }, 1000);
   };
   const end = async () => {
-    st = 'counting'; clearInterval(T); if (rec && rec.state !== 'inactive') { const blob = await stopRec(); const id = goal ? 's-goal' : blocks[Math.min(bi, blocks.length - 1)].id; const secs = Math.round((Date.now() - t0) / 1000); if (secs > 20) countBlock(id, blob, secs, setN || bi + 1); }
+    st = 'counting'; clearInterval(T); if (rec && rec.state !== 'inactive') { const blob = await stopRec(); const id = goal ? 's-goal' : blocks[Math.min(bi, blocks.length - 1)].id; const secs = Math.round((Date.now() - t0) / 1000); if (secs > 20) countBlock(id, blob, secs, setN || bi + 1, calls.slice()); }
     if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false);
     VO.say(VO.m === 'hype' ? "That's the session. Let's go to the tape." : 'Session done. Counting your last block.', true);
     el.querySelector('.cam-vw').hidden = true;
     el.querySelector('.cam-p').innerHTML = `<div class="ss-res"></div>`; drawResults();
-    await queue; st = 'done'; drawResults(); track('session_done', { goal, lvl, blocks: results.length });
+    await queue;
+    const scored = results.filter(r => r.id !== 's-warm'), smk = scored.reduce((a, r) => a + r.mk, 0), sat = scored.reduce((a, r) => a + r.at, 0);
+    if (!goal && sat >= 10) { stars = starsFor(lvl, pctOf(smk, sat)); moved = lvlAfter(lvl, stars); VO.say(moved ? `${stars} stars. ${LVLS.indexOf(moved) > LVLS.indexOf(lvl) ? 'You are moving up to' : 'Next session we drop back to'} ${moved}.` : `${stars} ${stars === 1 ? 'star' : 'stars'}.`); }
+    try { grindTotal = await drills.grind(ME.id); } catch (e) { /* offline */ }
+    st = 'done'; drawResults(); track('session_done', { goal, lvl, blocks: results.length, stars, moved });
   };
   const drawResults = () => {
     const box = el.querySelector('.ss-res'); if (!box) return;
     const S = coachStats(rs), mk = results.reduce((a, r) => a + r.mk, 0), at = results.reduce((a, r) => a + r.at, 0), pending = st !== 'done';
     const rows = results.map(r => { const prev = S.last[r.id]; return `<div class="cp"><span class="cp-n">${r.ok && r.at ? '✓' : '!'}</span><span class="cp-t"><b>${esc(name(r.id))}${goal ? ' · set ' + r.n : ''}</b><span class="mu">${r.ok && !r.at ? 'No shots seen in this block. Check that the rim and net stay in view.' : r.ok ? `${r.mk}/${r.at} · ${pctOf(r.mk, r.at)}%${prev && !goal ? ` · last time ${pctOf(prev.makes, prev.attempts)}%` : ''}${r.saved ? (r.verified ? ' · saved with video' : ' · saved') : ''}` : 'Could not count this video'}</span></span></div>`; }).join('');
-    const gp = mk + 25 * results.filter(r => r.saved).length;
+    const gp = mk + 10 * results.filter(r => r.saved).length;
     box.innerHTML = `<div class="dr-res"><div class="dr-big">${mk}/${at}</div><p class="mu">${pctOf(mk, at)}% · ${goal ? `${made.toLocaleString()} of ${goal.toLocaleString()} makes today` : 'today\'s session'}</p>
-      ${pending ? '<p class="mu ss-wait">Counting your shots from the video… keep this screen open.</p>' : `<p class="ss-gp">+${gp} Grind Points</p>`}</div>
+      ${pending ? '<p class="mu ss-wait">Counting your shots from the video… keep this screen open.</p>' : `${stars != null ? `<p class="ss-st">${'★'.repeat(stars)}<span>${'★'.repeat(3 - stars)}</span></p><p class="mu ss-lvn">${moved ? (LVLS.indexOf(moved) > LVLS.indexOf(lvl) ? `Level up! Next session is ${moved[0].toUpperCase() + moved.slice(1)}.` : `Next session drops back to ${moved[0].toUpperCase() + moved.slice(1)} to rebuild. You'll be back.`) : esc(lvlNote(lvl))}</p>` : ''}<p class="ss-gp">+${gp} Grind Points${grindTotal != null ? ` · ${grindTotal.toLocaleString()} total` : ''}</p>`}</div>
       <div class="list cplan">${rows}</div>
       ${pending ? '' : `<div class="rv-nav"><button class="btn g" data-card>Score card</button><button class="btn" data-x>Done</button></div>`}`;
   };
@@ -1515,7 +1551,14 @@ function coachStats(rs) {
   const shotPct = list => { const s = list.filter(r => ['shots', 'sess'].includes((drillById(r.drill_id) || {}).kind)); const m = s.reduce((x, r) => x + r.makes, 0), at = s.reduce((x, r) => x + r.attempts, 0); return { m, at, p: at ? Math.round(m / at * 100) : null }; };
   const spots = {}, half = [[0, 0], [0, 0]], ft = { m: 0, at: 0 };
   for (const r of rs.filter(r => now - new Date(r.created_at) < 30 * 864e5)) {
-    const d = drillById(r.drill_id); if (!d || d.kind !== 'shots') continue;
+    const d = drillById(r.drill_id); if (!d) continue;
+    if (d.kind === 'sess') { // session shots: each saved with the spot the voice called
+      if (d.id === 's-ft') { ft.m += r.makes; ft.at += r.attempts; }
+      const ss = Array.isArray(r.shot_spots) && Array.isArray(r.marks) && r.shot_spots.length === r.marks.length ? r.shot_spots : null;
+      if (ss) ss.forEach((sp, i) => { if (!sp) return; const key = spotKey(sp), s = spots[key] || (spots[key] = [0, 0]); s[0] += r.marks[i] > 0 ? 1 : 0; s[1]++; });
+      continue;
+    }
+    if (d.kind !== 'shots') continue;
     if (d.id === 'free-throws') { ft.m += r.makes; ft.at += r.attempts; }
     const mk = Array.isArray(r.marks) && r.marks.length === r.attempts ? r.marks : null; if (!mk || !mk.length) continue; // older saves kept only the makes: no shot order, skip
     mk.forEach((v, i) => {
@@ -2028,7 +2071,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261210a');
+    const S = await import('./spot.js?v=20261210b');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -2054,7 +2097,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261210a');
+  const S = await import('./spot.js?v=20261210b');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];

@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261210a';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261210b';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -164,8 +164,13 @@ export const players = {
 // Drills: one row per finished drill. Readable by everyone (bests on profiles, court boards later), written only by the athlete.
 export const drills = {
   async add(r) { if (sb) return chk(await sb.from('drill_results').insert(r).select().single()); const x = { id: uid(), created_at: now(), user_id: M.session.id, ...r }; M.drills = M.drills || []; M.drills.push(x); await save(); return x; },
-  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified,marks').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
+  async mine(userId, limit = 200) { if (sb) return chk(await sb.from('drill_results').select('id,drill_id,makes,attempts,secs,created_at,verified,marks,level,shot_spots').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)); return (M.drills || []).filter(x => x.user_id === userId).sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, limit); },
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
+  // Grind Points: every make plus 10 for every drill or session block finished, all time.
+  async grind(userId) {
+    const rs = sb ? chk(await sb.from('drill_results').select('makes').eq('user_id', userId).range(0, 9999)) : (M.drills || []).filter(x => x.user_id === userId);
+    return rs.reduce((a, r) => a + (r.makes || 0) + 10, 0);
+  },
   // Leaderboard rows: every result for one drill since a time (optionally at one court). Ranked in the app.
   async board(drill_id, since, place) {
     if (sb) { let q = sb.from('drill_results').select('id,user_id,drill_id,makes,attempts,verified,place,created_at').eq('drill_id', drill_id).gte('created_at', since); if (place) q = q.eq('place', place); return chk(await q.order('makes', { ascending: false }).limit(300)); }
