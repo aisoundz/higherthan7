@@ -37,25 +37,25 @@ function makeBeat(ac, out, bpm) {
   };
 }
 
-export async function beatGame({ lvl = 'pro', seed = 1, logo = null, base = 'vendor/pose/', test = false }) {
+export async function beatGame({ lvl = 'pro', seed = 1, logo = null, base = 'vendor/pose/', test = false, ac: ac0 = null }) {
   const L = LEVELS[lvl] || LEVELS.pro, R = rng(seed), q = 60 / L.bpm;
   const el = document.createElement('div'); el.className = 'bt'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   el.innerHTML = `<div class="bt-top"><b>🎯 Beat Targets</b><button class="bt-x" aria-label="Close">✕</button></div>
     <div class="bt-stage"><canvas></canvas><video playsinline muted autoplay></video><p class="bt-msg">Loading body tracking…</p></div>`;
   const cv = el.querySelector('canvas'), cx = cv.getContext('2d'), v = el.querySelector('video'), msgEl = el.querySelector('.bt-msg');
   const say = t => { msgEl.textContent = t; msgEl.hidden = !t; };
-  let stream = null, pose = null, ac = null, rec = null, raf = 0, stopped = false, resolveFn, lm = null, busy = false;
+  let stream = null, pose = null, ac = ac0, rec = null, raf = 0, stopped = false, resolveFn, lm = null, busy = false;
   const done = new Promise(r => { resolveFn = r; });
   const cleanup = () => { stopped = true; cancelAnimationFrame(raf); try { rec && rec.state !== 'inactive' && rec.stop(); } catch (e) { /* stopped */ } if (stream) stream.getTracks().forEach(t => t.stop()); try { ac && ac.close(); } catch (e) { /* closed */ } try { pose && pose.close(); } catch (e) { /* closed */ } el.remove(); document.documentElement.style.overflow = ''; };
   el.querySelector('.bt-x').onclick = () => { cleanup(); resolveFn(null); };
 
   try {
-    const [Pose] = await Promise.all([loadPose(base), (async () => { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } }, audio: false }); v.srcObject = stream; await v.play().catch(() => {}); })()]);
+    const [Pose] = await Promise.all([loadPose(base), (async () => { const s0 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } }, audio: false }); if (stopped) { s0.getTracks().forEach(t => t.stop()); return; } stream = s0; v.srcObject = stream; await v.play().catch(() => {}); })()]);
     pose = new Pose({ locateFile: f => base + f });
     pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
     pose.onResults(r => { lm = r.poseLandmarks || null; });
     await pose.initialize();
-  } catch (e) { say((e && e.name === 'NotAllowedError') ? 'Beat Targets needs the front camera. Allow camera access, then try again.' : (e.message || 'Could not start the camera.')); return done; }
+  } catch (e) { const n = e && e.name; say(n === 'NotAllowedError' || n === 'SecurityError' ? 'Beat Targets needs the front camera. Allow camera access in your browser settings, then try again.' : n === 'NotFoundError' || n === 'OverconstrainedError' || n === 'NotReadableError' || n === 'NotSupportedError' ? 'The front camera is not available. Close other apps using the camera, then try again.' : 'Body tracking could not start. Check your connection and try again.'); return done; }
   if (stopped) return done;
 
   const W = cv.width = v.videoWidth || 720, H = cv.height = v.videoHeight || 1280;
@@ -88,7 +88,7 @@ export async function beatGame({ lvl = 'pro', seed = 1, logo = null, base = 'ven
   const now = () => ac ? ac.currentTime - t0 : 0;
   const start = () => {
     state = 'count'; say('');
-    ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = 0.9; out.connect(ac.destination);
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); try { ac.resume(); } catch (e) { /* running */ } out = ac.createGain(); out.gain.value = 0.9; out.connect(ac.destination);
     const dest = ac.createMediaStreamDestination ? ac.createMediaStreamDestination() : null; if (dest) out.connect(dest);
     beat = makeBeat(ac, out, L.bpm); t0 = ac.currentTime + 0.3; schedK = 0;
     try { // the Reel: the canvas you see plus the beat
@@ -98,10 +98,11 @@ export async function beatGame({ lvl = 'pro', seed = 1, logo = null, base = 'ven
     } catch (e) { rec = null; }
   };
   const judge = (tg, tt) => {
-    const d = Math.abs(tt - tg.k * q), p = d <= PERFECT;
-    tg.done = true; hits++; combo++; bestCombo = Math.max(bestCombo, combo); if (p) perfects++;
-    const mult = combo >= 16 ? 3 : combo >= 8 ? 2 : 1, pts = (p ? 20 : 10) * mult; score += pts; crowd = Math.min(100, crowd + (p ? 5 : 3));
-    pops.push({ x: tg.x, y: tg.y, t: performance.now(), text: `+${pts}`, sub: p ? 'PERFECT' : 'GOOD', good: true });
+    const d = Math.abs(tt - tg.k * q), p = d <= PERFECT, ok = d <= 0.26; // off the beat = a touch, not a hit: no combo
+    tg.done = true; hits++; if (p) perfects++;
+    if (ok) { combo++; bestCombo = Math.max(bestCombo, combo); } else combo = 0;
+    const mult = combo >= 16 ? 3 : combo >= 8 ? 2 : 1, pts = ok ? (p ? 20 : 10) * mult : 2; score += pts; crowd = Math.min(100, crowd + (p ? 5 : ok ? 3 : 0));
+    pops.push({ x: tg.x, y: tg.y, t: performance.now(), text: `+${pts}`, sub: p ? 'PERFECT' : ok ? 'GOOD' : (tt < tg.k * q ? 'EARLY' : 'LATE'), good: ok });
     levelN = 1 + Math.floor(score / 300);
   };
   const tick = () => {
@@ -112,13 +113,13 @@ export async function beatGame({ lvl = 'pro', seed = 1, logo = null, base = 'ven
     while (t0 + schedK * q < ac.currentTime + 0.25) { beat(t0 + schedK * q, schedK); schedK++; } // schedule the beat just ahead
     if (state === 'count') { if (t >= 4 * q - 0.02) state = 'play'; return; }
     if (state !== 'play') return;
-    while (nextK < pattern.length && pattern[nextK][0] * q - q <= t) { const [k, z] = pattern[nextK++]; targets.push({ k, z, x: 0, y: 0, r: 40, done: false, miss: false }); total++; }
+    while (nextK < pattern.length && pattern[nextK][0] * q - q <= t) { const [k, z] = pattern[nextK++]; targets.push({ k, z, x: 0, y: 0, r: 40, done: false, miss: false, out: {} }); total++; }
     for (const tg of targets) {
       if (tg.done || tg.miss) continue;
       const zp = zonePos(tg.z); if (zp) { tg.x = zp.x; tg.y = zp.y; tg.r = zp.r; }
       const late = t - tg.k * q;
       if (late > q * 0.45) { tg.miss = true; combo = 0; crowd = Math.max(t < 12 ? 10 : 0, crowd - (lvl === 'rookie' ? 5 : lvl === 'pro' ? 7 : 9)); pops.push({ x: tg.x, y: tg.y, t: tNow, text: '✕', sub: 'MISS', good: false }); continue; }
-      if (lm && late > -q) for (const i of [15, 16, 19, 20]) { if (!vis(i)) continue; const p = P(i); if (Math.hypot(p.x - tg.x, p.y - tg.y) < tg.r * 1.15) { judge(tg, t); break; } }
+      if (lm && tg.x) for (const i of [15, 16, 19, 20]) { if (!vis(i)) continue; const p = P(i), inside = Math.hypot(p.x - tg.x, p.y - tg.y) < tg.r * 1.15; if (!inside) { tg.out[i] = 1; continue; } if (tg.out[i] && late > -q * 0.4) { judge(tg, t); break; } } // the hand has to come into the target: parking it there scores nothing
     }
     if (crowd <= 0 || t >= GAME_SECS) finish(crowd <= 0);
   };

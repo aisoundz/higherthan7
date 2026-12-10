@@ -2,7 +2,7 @@
 //  live  : Supabase (when config.js has a URL and key)
 //  local : everything saved on this phone in IndexedDB (no database connected yet)
 //  mock  : in memory, for automated tests (?mock=1)
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261210d';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261210e';
 
 const MOCK = new URLSearchParams(location.search).has('mock');
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
@@ -168,8 +168,8 @@ export const drills = {
   async remove(id) { if (sb) { chk(await sb.from('drill_results').delete().eq('id', id)); return; } M.drills = (M.drills || []).filter(x => x.id !== id); await save(); },
   // Grind Points: every make plus 10 for every drill or session block finished, all time.
   async grind(userId) {
-    const rs = sb ? chk(await sb.from('drill_results').select('makes').eq('user_id', userId).range(0, 9999)) : (M.drills || []).filter(x => x.user_id === userId);
-    return rs.reduce((a, r) => a + (r.makes || 0) + 10, 0);
+    if (sb) { const { data, error } = await sb.rpc('grind_points', { p_user: userId }); if (error) throw error; return Number(data) || 0; }
+    return (M.drills || []).filter(x => x.user_id === userId).reduce((a, r) => a + (/^bt-/.test(r.drill_id) ? 0 : r.makes || 0) + 10, 0); // game points are not makes
   },
   // Leaderboard rows: every result for one drill since a time (optionally at one court). Ranked in the app.
   async board(drill_id, since, place) {

@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261210d';
-import * as R from './rec.js?v=20261210d';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210d';
-import { PRO_LINK } from './config.js?v=20261210d';
+import * as E from './engine.js?v=20261210e';
+import * as R from './rec.js?v=20261210e';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210e';
+import { PRO_LINK } from './config.js?v=20261210e';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261210d';
+const APP_V = '20261210e';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -222,7 +222,7 @@ function topbar() {
   nav.hidden = !(ME && MYP) || /^#\/(login|setup|dm\/)/.test(h);
   if (!nav.hidden) {
     const mine = h.startsWith('#/u/' + encodeURIComponent(MYP.handle)) || h.startsWith('#/u/' + MYP.handle) || h.startsWith('#/viewers') || h.startsWith('#/setup');
-    const on = { feed: h === '#/' || h === '#' || h === '' || h.startsWith('#/p/'), train: h.startsWith('#/drills') || h.startsWith('#/b/'), post: /^#\/(post|new)/.test(h), alerts: h.startsWith('#/alerts'), me: mine };
+    const on = { feed: h === '#/' || h === '#' || h === '' || h.startsWith('#/p/'), train: /^#\/(drills|b\/|session|beat|boards|report|program|c\/)/.test(h), post: /^#\/(post|new)/.test(h), alerts: h.startsWith('#/alerts'), me: mine };
     const I = {
       feed: f => `<svg viewBox="0 0 24 24" class="${f ? 'fill' : ''}"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>`,
       train: f => `<svg viewBox="0 0 24 24" class="${f ? 'fill' : ''}"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c3 3 3 9 0 12M18 6c-3 3-3 9 0 12" class="pl"/></svg>`,
@@ -1110,11 +1110,12 @@ function drillBests(rs) { const b = {}; for (const r of rs) if (!b[r.drill_id] |
 // Streak with rest days built in: every 7 training days earns a freeze (hold 2 at most). A missed day uses one, so a rest day never breaks the streak.
 function streakInfo(rs) {
   const days = new Set(rs.map(r => new Date(r.created_at).toLocaleDateString('en-CA')));
-  const d = new Date(); if (!days.has(d.toLocaleDateString('en-CA'))) d.setDate(d.getDate() - 1);
-  // Walk back to the start of the run, spending freezes on single missed days.
+  const d = new Date(); if (!days.has(d.toLocaleDateString('en-CA'))) d.setDate(d.getDate() - 1); // today still counts until it's over
+  // Walk back to the start of the run. A gap longer than the 2 rest days anyone can hold ends it.
   const back = []; let gap = 0; const c = new Date(d);
-  for (let i = 0; i < 400; i++) { const k = c.toLocaleDateString('en-CA'); if (days.has(k)) { back.push(1); gap = 0; } else { gap++; if (gap > 1 || !back.length) break; back.push(0); } c.setDate(c.getDate() - 1); }
+  for (let i = 0; i < 400; i++) { const k = c.toLocaleDateString('en-CA'); if (days.has(k)) { back.push(1); gap = 0; } else { gap++; if (gap > 2) break; back.push(0); } c.setDate(c.getDate() - 1); }
   while (back.length && back[back.length - 1] === 0) back.pop();
+  if (!back.length) return { n: 0, freezes: 0 };
   // Replay forward: earn a freeze every 7 trained days, spend one per rest day. Out of freezes = the run starts after that day.
   let fr = 0, n = 0, trained = 0;
   for (const x of back.reverse()) { if (x) { n++; trained++; if (trained % 7 === 0) fr = Math.min(2, fr + 1); } else if (fr > 0) { fr--; n++; } else { n = 0; trained = 0; } }
@@ -1163,7 +1164,7 @@ async function shareChallenge(d, makes, att) {
   try { if (navigator.share) await navigator.share({ title: 'Beat my score', text: txt, url }); else { await navigator.clipboard.writeText(txt + ' ' + url); toast('Challenge link copied. Paste it in your post or the group chat.'); } } catch (e) { /* cancelled */ }
 }
 async function challengePage(id) {
-  const d = drillById(id); if (!d) return go('#/drills');
+  const d = DRILLS.find(x => x.id === id); if (!d) return go('#/drills');
   const q = qs(), by = q.get('by'), s = Math.max(0, +q.get('s') || 0), a = Math.max(0, +q.get('a') || 0) || d.n || 0;
   const [p, rows] = await Promise.all([by ? profiles.byHandle(by).catch(() => null) : null, boardRows(d.id, weekStart())]);
   const mine = !!(ME && p && p.id === ME.id), back = () => challengePage(id);
@@ -1270,13 +1271,17 @@ async function scoreCanvas(d, makes, att, o = {}) { // o.video: transparent midd
   if (MYP) { x.fillStyle = '#fff'; T('@' + MYP.handle.toUpperCase(), 40, H - 176, 620); }
   return c;
 }
+function shareSheet(file, txt) { // iPhone only shares from a fresh tap: after a long wait, ask for one
+  const sh = document.createElement('div'); sh.className = 'jsh'; sh.innerHTML = `<div class="jsh-c"><b>Your ${/video/.test(file.type) ? 'Reel' : 'card'} is ready</b><button class="btn w" data-s>Share or save</button><button class="btn g w" data-c>Close</button></div>`;
+  document.body.append(sh); sh.onclick = async e => { if (e.target.closest('[data-s]')) { sh.remove(); await navigator.share({ files: [file], text: txt }).catch(() => {}); } else if (e.target.closest('[data-c]') || e.target === sh) sh.remove(); };
+}
 async function shareFile(file, txt, msg) {
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { if (msg) msg.textContent = 'Ready. Pick Instagram, TikTok or Save.'; await navigator.share({ files: [file], text: txt }).catch(() => {}); }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { if (msg) msg.textContent = 'Ready. Pick Instagram, TikTok or Save.'; await navigator.share({ files: [file], text: txt }).catch(e => { if (e && e.name === 'NotAllowedError') shareSheet(file, txt); }); }
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); if (msg) msg.textContent = 'Saved to your downloads. Post it as a Reel.'; }
 }
-async function shareCard(d, makes, att, verified) {
+async function shareCard(d, makes, att, verified, noLink) {
   const c = await scoreCanvas(d, makes, att, { verified }); const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  track('score_card', { d: d.id }); await shareFile(new File([blob], `jamoja-${d.id}-${makes}.png`, { type: 'image/png' }), chalText(d, makes, att) + ' ' + chalUrl(d, makes, att));
+  track('score_card', { d: d.id }); await shareFile(new File([blob], `jamoja-${d.id}-${makes}.png`, { type: 'image/png' }), noLink ? `${d.name}: ${makes}/${att} on Jamoja.` : chalText(d, makes, att) + ' ' + chalUrl(d, makes, att));
 }
 async function makeReel(d, videoBlob, makes, att, secs, verified, msg) {
   const say = t => { if (msg) msg.textContent = t; };
@@ -1353,7 +1358,7 @@ function lvlAfter(lvl, stars) { // record this session, return the level change 
   const h = lvlHist(); h.push({ at: Date.now(), lvl, stars }); try { localStorage.setItem('jm.lvlh', JSON.stringify(h.slice(-30))); } catch (e) { /* private */ }
   const mine = h.filter(x => x.lvl === lvl).slice(-2), i = LVLS.indexOf(lvl);
   let to = null; if (mine.length === 2 && mine.every(x => x.stars === 3) && i < 2) to = LVLS[i + 1]; else if (mine.length === 2 && mine.every(x => x.stars <= 1) && i > 0) to = LVLS[i - 1];
-  if (to) { try { localStorage.setItem('jm.lvl', to); localStorage.setItem('jm.lvlh', JSON.stringify(h.concat([{ at: Date.now(), lvl: to, start: 1 }]).slice(-30))); } catch (e) { /* private */ } }
+  if (to) { try { setLvl('shoot', to); localStorage.setItem('jm.lvlh', JSON.stringify(h.concat([{ at: Date.now(), lvl: to, start: 1 }]).slice(-30))); } catch (e) { /* private */ } }
   return to;
 }
 function lvlNote(lvl) { // where you stand at this level
@@ -1363,7 +1368,9 @@ function lvlNote(lvl) { // where you stand at this level
   return i < 2 ? `Two 3-star sessions in a row move you up.` : 'Top level. Stack 3-star sessions.';
 }
 const SFAST = /[?&]mock=1/.test(location.search) && /[?&]fast=1/.test(location.search); // test mode: minutes become seconds
-const sessLvl = () => { try { return localStorage.getItem('jm.lvl') || 'pro'; } catch (e) { return 'pro'; } };
+const lvlKey = m => 'jm.lvl.' + (m || 'shoot');
+const sessLvl = m => { try { return localStorage.getItem(lvlKey(m)) || (m && m !== 'shoot' ? null : localStorage.getItem('jm.lvl')) || 'pro'; } catch (e) { return 'pro'; } };
+const setLvl = (m, l) => { try { localStorage.setItem(lvlKey(m), l); } catch (e) { /* private */ } };
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // What the voice calls during a block, and when. Rookie: fixed order. Pro and Legend: random, with read calls.
 function blockCalls(id, secs, lvl, weak) {
@@ -1378,7 +1385,7 @@ function blockCalls(id, secs, lvl, weak) {
 }
 function sessionPage() {
   if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/session'));
-  const q = qs(), hand = q.get('type') === 'handles', len = +q.get('len') || 30, goal = hand ? 0 : +q.get('goal') || 0, lvl = sessLvl();
+  const q = qs(), hand = q.get('type') === 'handles', len = +q.get('len') || 30, goal = hand ? 0 : +q.get('goal') || 0, lvl = sessLvl(hand ? 'hand' : 'shoot');
   const plan = hand ? H_PLAN[len] || H_PLAN[30] : goal ? [['s-goal', 0]] : LEN_PLAN[len] || LEN_PLAN[30], tq = hand ? '&type=handles' : '';
   const g = (() => { try { const x = JSON.parse(localStorage.getItem('jm.goal') || 'null'); return x && x.day === dayKey() ? x : null; } catch (e) { return null; } })();
   V.innerHTML = `<h1>Today's session</h1><p class="mu" style="margin-top:-6px">${hand ? 'The voice calls every move, interval and combo. You just play.' : 'Prop your phone once. Jamoja runs the workout and counts every shot. You just play.'}</p>
@@ -1391,7 +1398,7 @@ function sessionPage() {
     : `<div class="list cplan">${plan.map(([id, s], i) => `<div class="cp"><span class="cp-n">${i + 1}</span><span class="cp-t"><b>${esc(drillById(id).name.replace(/^(Session|Handles): /, ''))}</b><span class="mu">${Math.round(s / 60)} min · ${esc(drillById(id).how)}</span></span></div>`).join('')}</div>`}
     <button class="btn w" data-start style="margin-top:14px">Start</button>
     <p class="mu" style="font-size:12px;margin-top:10px">Keep the screen on and the phone plugged in for long sessions. Your counts arrive block by block.</p>`;
-  V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem('jm.lvl', a.dataset.lvl); } catch (er) { /* private */ } sessionPage(); });
+  V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); setLvl(hand ? 'hand' : 'shoot', a.dataset.lvl); sessionPage(); });
   V.querySelector('[data-start]').onclick = hand ? () => handlesRun({ plan, lvl }) : async () => { const rs = await drills.mine(ME.id).catch(() => []), S = coachStats(rs), weak = S.sp[0] && S.sp[0].k; track('session_start', { len, goal, lvl }); sessionRun({ plan, goal, lvl, weak, rs }); };
 }
 // ---------- Handles session: the voice runs intervals, moves, combos and reads. No phone touching, no rim.
@@ -1412,7 +1419,7 @@ const H_PLAN = {
 };
 const H_INT = { rookie: [30, 20], pro: [40, 15], legend: [45, 10] }; // work, rest seconds
 const H_MOVES = { rookie: ['Pound dribble, right hand', 'Pound dribble, left hand', 'Crossover', 'In and out, right hand', 'In and out, left hand'], pro: ['Crossover', 'Between the legs', 'Behind the back', 'In and out', 'Figure 8', 'Low pound, weak hand'], legend: ['Crossover', 'Between the legs', 'Behind the back', 'Figure 8', 'Spider dribble', 'Between, behind, cross', 'Weak hand only, everything'] };
-const H_COMBO = ['cross', 'between', 'behind', 'in and out', 'hesi', 'double cross', 'between back'];
+const H_COMBO = ['cross', 'between', 'behind', 'in and out', 'hesi', 'double cross', 'retreat'];
 // Timeline for one block: [second, big text on screen, what the voice says]
 function hSchedule(id, secs, lvl) {
   const [W, Rs] = H_INT[lvl], out = [], rot = (list, n) => list[n % list.length];
@@ -1446,7 +1453,7 @@ function handlesRun({ plan, lvl }) {
     VO.say(`${name(b.id)}. ${Math.round(b.secs * b.scale / 60)} minutes.`, true);
     clearInterval(T); T = setInterval(() => {
       const e = (Date.now() - t0) / 1000, left = b.secs - e; hud({ t: mmss(left) });
-      while (ci < sched.length && sched[ci][0] <= e) { const [, big, say] = sched[ci++]; hud({ sp: big }); el.querySelector('.hs-stage').classList.toggle('rest', big === 'Rest'); VO.say(say, b.id === 'h-eyes' || b.id === 'h-surv'); }
+      while (ci < sched.length && sched[ci][0] <= e) { const [, big, say] = sched[ci++]; hud({ sp: big }); el.querySelector('.ss-sp').classList.toggle('long', big.length > 18); el.querySelector('.hs-stage').classList.toggle('rest', big === 'Rest'); VO.say(say, b.id === 'h-eyes' || b.id === 'h-surv'); }
       const l = Math.ceil(left); if (l <= 3 && l > 0 && !said[l] && !['h-eyes', 'h-surv'].includes(b.id)) { said[l] = 1; VO.say(String(l)); }
       if (left <= 0) { clearInterval(T); saveBlock(b.id, Math.round(b.secs * b.scale)); bi++; if (bi >= blocks.length) return end(); rest(); }
     }, 100);
@@ -1484,21 +1491,22 @@ function beatCard(box) {
 }
 async function beatPage() {
   if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/beat'));
-  const lvl = sessLvl(), d = drillById('bt-' + lvl), rows = await boardRows(d.id, dayStart());
+  const lvl = sessLvl('beat'), d = drillById('bt-' + lvl), rows = await boardRows(d.id, dayStart());
   const mine = drillBests(await drills.mine(ME.id).catch(() => []))[d.id];
   V.innerHTML = `<h1>Beat Targets</h1><p class="mu" style="margin-top:-6px">Prop your phone facing you, about 8 feet away, so it sees your whole body. Targets pop up around you on the beat. Hit each one with your dribbling hand as the white ring closes on it.</p>
     <div class="seg2">${['rookie', 'pro', 'legend'].map(l => `<a href="#" data-lvl="${l}" class="${lvl === l ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</a>`).join('')}</div>
     <p class="mu ss-lv">${lvl === 'rookie' ? 'Rookie: slower beat, targets low on each side.' : lvl === 'pro' ? 'Pro: faster beat, low, high and between the legs.' : 'Legend: fastest beat, wide targets, both hands at once.'} Perfect timing is 20 points, good is 10. 8 in a row doubles it, 16 triples it. Miss too many and the crowd boos you off.</p>
     <button class="btn w" data-go>Play${mine ? ` · your best ${mine.makes}` : ''}</button>
     <h2>Today's board · ${lvl[0].toUpperCase() + lvl.slice(1)}</h2><p class="mu" style="margin-top:-6px">Everyone gets the same target pattern today.</p>${boardHtml(d, rows)}`;
-  V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem('jm.lvl', a.dataset.lvl); } catch (er) { /* private */ } beatPage(); });
+  V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); setLvl('beat', a.dataset.lvl); beatPage(); });
   V.querySelector('[data-go]').onclick = () => playBeat(lvl, mine);
 }
 async function playBeat(lvl, mine) {
+  let ac = null; try { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { /* no audio */ } // must happen in the tap itself, or iPhone keeps it silent
   track('beat_start', { lvl });
   let logo = null; try { logo = await imgOf(await jmMark()); } catch (e) { /* no logo */ }
   const { beatGame } = await import('./beat.js?v=' + APP_V);
-  const r = await beatGame({ lvl, seed: dayNum() * 10 + ['rookie', 'pro', 'legend'].indexOf(lvl), logo, test: /[?&]mock=1/.test(location.search) });
+  const r = await beatGame({ lvl, ac, seed: dayNum() * 10 + ['rookie', 'pro', 'legend'].indexOf(lvl), logo, test: /[?&]mock=1/.test(location.search) });
   if (!r) return beatPage();
   const d = drillById('bt-' + lvl); let saved = '';
   try { await drills.add({ drill_id: d.id, makes: r.score, attempts: r.total, secs: r.secs, level: lvl, place: myCourt() || null }); } catch (e) { saved = 'Could not save: ' + esc(e.message); }
@@ -1512,23 +1520,23 @@ async function playBeat(lvl, mine) {
 }
 async function sessionCard(box) {
   if (!box) return;
-  const lv = sessLvl(), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION · ${lv.toUpperCase()}</span><b>Jamoja runs the workout. You just play.</b><span class="mu">Shooting or handles · 15 min · 30 min · 1 hour ›</span>${x}</a>`; };
+  const lv = sessLvl('shoot'), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION</span><b>Jamoja runs the workout. You just play.</b><span class="mu">Shooting or handles · 15 min · 30 min · 1 hour ›</span>${x}</a>`; };
   draw(); if (!ME) return;
   const [rs, gp] = await Promise.all([drills.mine(ME.id).catch(() => []), drills.grind(ME.id).catch(() => null)]); if (!box.isConnected) return;
   const si = streakInfo(rs);
-  draw(`<span class="ssc-s"><span>🔥 ${si.n}-day streak</span>${si.freezes ? `<span title="Rest days that won't break your streak. You earn one every 7 training days.">🧊 ${si.freezes} rest day${si.freezes > 1 ? 's' : ''}</span>` : ''}${gp != null ? `<span>⚡ ${gp.toLocaleString()} Grind Points</span>` : ''}</span>`);
+  draw(`<span class="ssc-s">${si.n ? `<span>🔥 ${si.n}-day streak</span>` : ''}${si.freezes ? `<span title="Rest days that won't break your streak. You earn one every 7 training days.">🧊 ${si.freezes} rest day${si.freezes > 1 ? 's' : ''}</span>` : ''}${gp != null ? `<span>⚡ ${gp.toLocaleString()} Grind Points</span>` : ''}</span>`);
 }
 function sessionRun({ plan, goal, lvl, weak, rs }) {
   const el = document.createElement('div'); el.className = 'rv dr cam ss'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   let stars = null, moved = null, grindTotal = null, stream = null, rec = null, buf = [], rim = null, st = 'setup', bi = 0, T = null, t0 = 0, calls = [], ci = 0, type = '', made = 0, setN = 0, stopAsked = false;
-  const court = myCourt(), rimKey = 'jm.rim.' + (court || 'any');
+  const court = myCourt(), rimKey = 'jm.rim.' + (court || 'any') + (innerHeight > innerWidth ? '.p' : '.l');
   try { const r = JSON.parse(localStorage.getItem(rimKey) || 'null'); if (r && r.x) rim = r; } catch (e) { /* none */ }
   const results = []; let queue = Promise.resolve();
   const gstore = () => { try { const x = JSON.parse(localStorage.getItem('jm.goal') || 'null'); return x && x.day === dayKey() && x.goal === goal ? x : { day: dayKey(), goal, made: 0 }; } catch (e) { return { day: dayKey(), goal, made: 0 }; } };
   if (goal) made = gstore().made;
   const blocks = goal ? null : plan.map(([id, secs]) => ({ id, secs }));
   const stopAll = () => { clearInterval(T); try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* stopped */ } if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false); VO.stop(); };
-  const kill = () => { stopAll(); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
+  const kill = () => { stopAll(); removeEventListener('beforeunload', guard); removeEventListener('resize', onRz); results.forEach(r => { try { r.url && URL.revokeObjectURL(r.url); } catch (e) { /* gone */ } }); el.remove(); document.documentElement.style.overflow = ''; }; LIVE_OV.add(kill);
   const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
   el.innerHTML = `<div class="rv-top"><b>${ic('cam')} Today's session</b><button class="rv-x" data-x aria-label="Close">✕</button></div>
     <div class="cam-vw"><video playsinline muted autoplay></video><div class="cam-ring" hidden></div>
@@ -1536,8 +1544,10 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
     <div class="cam-p"><p class="cam-msg">Prop your phone where it sees the whole hoop and net, about 4 to 6 steps back. ${rim ? 'Your rim spot from last time is marked. Tap the rim again if the phone moved.' : 'Then <b>tap the rim</b> on the screen.'}</p>${voChip()}
     <div class="rv-nav"><button class="btn" data-go ${rim ? '' : 'disabled'}>Start session</button></div></div><div class="ss-scan" aria-hidden="true"></div>`;
   const v = el.querySelector('video'), msg = () => el.querySelector('.cam-msg'), scanHost = el.querySelector('.ss-scan');
-  (async () => { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: true }); v.srcObject = stream; try { await v.play(); } catch (e2) { /* autoplay */ } }
+  (async () => { try { const s0 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false }); if (!el.isConnected) { s0.getTracks().forEach(t => t.stop()); return; } stream = s0; v.srcObject = stream; try { await v.play(); } catch (e2) { /* autoplay */ } }
     catch (e) { const m = msg(); if (m) m.textContent = 'Jamoja needs the camera to run your session. Allow camera access in your browser settings, then try again.'; } })();
+  const guard = e => { if (st === 'run' || st === 'rest' || st === 'counting') { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', guard);
+  const onRz = () => ringAt(); addEventListener('resize', onRz);
   const ringAt = () => { if (!rim || !v.videoWidth) return; const r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2; const ring = el.querySelector('.cam-ring'); ring.style.left = (ox + rim.x * vw * sc) + 'px'; ring.style.top = (oy + rim.y * vh * sc) + 'px'; ring.hidden = false; };
   v.addEventListener('loadedmetadata', ringAt);
   el.querySelector('.cam-vw').addEventListener('pointerup', ev => {
@@ -1551,20 +1561,21 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
   // Count a finished block from its video in the background, then save it.
   const countBlock = (id, blob, secs, n, cl) => { queue = queue.then(async () => {
     const url = URL.createObjectURL(blob); let shots = [];
-    try { shots = SFAST && /[?&]fakeshots=1/.test(location.search) ? Array.from({ length: 12 }, (_, k) => ({ t: k * secs / 12 / (SFAST ? 30 : 1), made: k % 3 !== 0 })) : await scanShots(url, rim, 1, null, scanHost) || []; } catch (e) { shots = null; } // fakeshots: test mode only
+    try { shots = SFAST && /[?&]fakeshots=1/.test(location.search) ? Array.from({ length: 12 }, (_, k) => ({ t: k * secs / 12 / (SFAST ? 30 : 1), made: k % 3 !== 0 })) : await Promise.race([scanShots(url, rim, 1, null, scanHost), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), (secs * 0.75 + 45) * 1000))]) || []; } catch (e) { shots = null; } // fakeshots: test mode only. The timeout stops a stalled count from hanging the session.
     const mk = shots ? shots.filter(x => x.made).length : 0, at = shots ? shots.length : 0;
     const res = { id, mk, at, secs, ok: !!shots, blob, url, n };
     results.push(res);
-    if (goal && shots) { made += mk; const g = gstore(); g.made = made; try { localStorage.setItem('jm.goal', JSON.stringify(g)); } catch (e) { /* private */ } if (st === 'run') { hud({ nx: `Counted: ${made} of ${goal} makes` }); VO.say(`Set ${n} counted. ${mk} makes. ${made >= goal ? 'Goal reached!' : `${goal - made} to go.`}`); } if (made >= goal) stopAsked = true; }
-    if (shots && at) {
+    if (goal && shots) { made += mk; const g = gstore(); g.made = made; try { localStorage.setItem('jm.goal', JSON.stringify(g)); } catch (e) { /* private */ } if (st === 'run') { hud({ nx: `Counted: ${made} of ${goal} makes` }); VO.say(`Set ${n} counted. ${mk} makes. ${made >= goal ? 'Goal reached!' : `${goal - made} to go.`}`); } if (made >= goal) { stopAsked = true; if (st === 'run' || st === 'rest') setTimeout(() => end(), 0); } }
+    { // every block saves, even when no shots were seen, so the time trained still counts
       try {
-        const key = `${ME.id}/drills/${Date.now()}-${id}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; let up = blob.size < 49 * 1048576;
+        const key = `${ME.id}/drills/${Date.now()}-${id}.${/mp4/.test(type) ? 'mp4' : 'webm'}`; let up = at > 0 && blob.size < 49 * 1048576;
         if (up) { try { await Promise.race([storage.upload(key, blob, (type || 'video/webm').split(';')[0]), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 60000))]); } catch (e2) { up = false; } }
         const spotAt = t => { if (!cl || ['s-warm', 's-ft'].includes(id)) return null; let s = null; for (const [ct, line] of cl) { if (ct <= t + 1) s = line.split('.')[0]; else break; } return s; };
-        await drills.add({ drill_id: id, makes: mk, attempts: at, secs, verified: up, video_path: up ? key : null, marks: shots.map(x => x.made ? x.t : -Math.max(0.1, x.t)), shot_spots: shots.map(x => spotAt(x.t)), level: lvl, place: court || null });
+        await drills.add({ drill_id: id, makes: mk, attempts: at, secs, verified: up, video_path: up ? key : null, marks: (shots || []).map(x => x.made ? x.t : -Math.max(0.1, x.t)), shot_spots: (shots || []).map(x => spotAt(x.t)), level: lvl, place: court || null });
         res.saved = true; res.verified = up;
       } catch (e) { res.err = e.message; }
     }
+    try { URL.revokeObjectURL(url); } catch (e) { /* gone */ } res.blob = null; res.url = null; // free the memory on long sessions
     const sb = el.querySelector('.ss-res'); if (sb) drawResults();
   }); };
   const startRec = () => { buf = []; type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x)) || '';
@@ -1584,7 +1595,7 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
       while (ci < calls.length && calls[ci][0] <= el2) { const [, line] = calls[ci++]; hud({ sp: line.split('.')[0] }); VO.say(line); }
       if (left === 60 && !said[60]) { said[60] = 1; VO.say('One minute left.'); }
       if (left <= 3 && left > 0 && !said[left]) { said[left] = 1; VO.say(String(left)); }
-      if (left <= 0 && st === 'run') { clearInterval(T); const cl = calls.slice(), blob = await stopRec(); countBlock(id, blob, secs, setN || bi + 1, cl); nextBlock(); }
+      if (left <= 0 && st === 'run') { clearInterval(T); const cl = calls.slice(), blob = await stopRec(); countBlock(id, blob, secs, setN || bi + 1, cl); if (st !== 'run') return; nextBlock(); }
     }, 250);
   };
   const nextBlock = () => {
@@ -1595,10 +1606,10 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
   const rest = (s, then) => { // short break between blocks: grab water, walk to the next spot
     st = 'rest'; let n = s; hud({ bl: 'Water break', sp: goal ? `Next: set ${setN + 1}` : `Next: ${name(blocks[bi].id)}`, t: mmss(n), nx: goal ? `Counted: ${made} of ${goal} makes` : '' });
     VO.say(goal ? `Break. Set ${setN + 1} in ${s} seconds.` : `Break. ${name(blocks[bi].id)} in ${s} seconds.`);
-    clearInterval(T); T = setInterval(() => { n--; hud({ t: mmss(n) }); if (n <= 3 && n > 0) VO.say(String(n)); if (n <= 0) { clearInterval(T); st = 'run'; then(); } }, 1000);
+    clearInterval(T); T = setInterval(() => { n--; hud({ t: mmss(n) }); if (n <= 3 && n > 0) VO.say(String(n)); if (n <= 0) { clearInterval(T); if (goal && stopAsked) return end(); st = 'run'; then(); } }, 1000);
   };
   const end = async () => {
-    st = 'counting'; clearInterval(T); if (rec && rec.state !== 'inactive') { const blob = await stopRec(); const id = goal ? 's-goal' : blocks[Math.min(bi, blocks.length - 1)].id; const secs = Math.round((Date.now() - t0) / 1000); if (secs > 20) countBlock(id, blob, secs, setN || bi + 1, calls.slice()); }
+    if (st === 'counting' || st === 'done') return; st = 'counting'; clearInterval(T); if (rec && rec.state !== 'inactive') { const blob = await stopRec(); const id = goal ? 's-goal' : blocks[Math.min(bi, blocks.length - 1)].id; const secs = Math.round((Date.now() - t0) / 1000); if (secs > 20) countBlock(id, blob, secs, setN || bi + 1, calls.slice()); }
     if (stream) stream.getTracks().forEach(t => t.stop()); R.keepAwake(false);
     VO.say(VO.m === 'hype' ? "That's the session. Let's go to the tape." : 'Session done. Counting your last block.', true);
     el.querySelector('.cam-vw').hidden = true;
@@ -1616,15 +1627,15 @@ function sessionRun({ plan, goal, lvl, weak, rs }) {
     const gp = mk + 10 * results.filter(r => r.saved).length;
     box.innerHTML = `<div class="dr-res"><div class="dr-big">${mk}/${at}</div><p class="mu">${pctOf(mk, at)}% · ${goal ? `${made.toLocaleString()} of ${goal.toLocaleString()} makes today` : 'today\'s session'}</p>
       ${pending ? '<p class="mu ss-wait">Counting your shots from the video… keep this screen open.</p>' : `${stars != null ? `<p class="ss-st">${'★'.repeat(stars)}<span>${'★'.repeat(3 - stars)}</span></p><p class="mu ss-lvn">${moved ? (LVLS.indexOf(moved) > LVLS.indexOf(lvl) ? `Level up! Next session is ${moved[0].toUpperCase() + moved.slice(1)}.` : `Next session drops back to ${moved[0].toUpperCase() + moved.slice(1)} to rebuild. You'll be back.`) : esc(lvlNote(lvl))}</p>` : ''}<p class="ss-gp">+${gp} Grind Points${grindTotal != null ? ` · ${grindTotal.toLocaleString()} total` : ''}</p>`}</div>
-      <div class="list cplan">${rows}</div>
+      <div class="list cplan">${rows || (pending ? '' : '<p class="mu">Blocks shorter than 20 seconds are not saved.</p>')}</div>
       ${pending ? '' : `<div class="rv-nav"><button class="btn g" data-card>Score card</button><button class="btn" data-x>Done</button></div>`}`;
   };
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.vo !== undefined) { VO.next(); b.outerHTML = voChip(); return; }
-    if (b.dataset.card !== undefined) { const mk = results.reduce((a, r) => a + r.mk, 0), at = results.reduce((a, r) => a + r.at, 0); return shareCard({ id: 'session', name: goal ? `${goal} Make Goal` : "Today's Session", kind: 'shots', n: at }, mk, at, true); }
+    if (b.dataset.card !== undefined) { const mk = results.reduce((a, r) => a + r.mk, 0), at = results.reduce((a, r) => a + r.at, 0); return shareCard({ id: 'session', name: goal ? `${goal} Make Goal` : "Today's Session", kind: 'shots', n: at }, mk, at, true, true); }
     if (b.dataset.end !== undefined) { if (!confirmIn(b)) return; return end(); }
-    if (b.dataset.x !== undefined) { if (st === 'counting') return; if ((st === 'run' || st === 'rest') && !confirmIn(b)) return; LIVE_OV.delete(kill); kill(); return route(); }
+    if (b.dataset.x !== undefined) { if ((st === 'run' || st === 'rest' || st === 'counting') && !confirmIn(b)) { const w = el.querySelector('.ss-wait'); if (w && st === 'counting') w.textContent = 'Leaving now skips the blocks still being counted.'; return; } LIVE_OV.delete(kill); kill(); return route(); }
     if (b.dataset.go !== undefined && st === 'setup' && rim && stream) {
       st = 'run'; R.keepAwake(true); el.classList.add('rec-only'); el.querySelector('.ss-hud').hidden = false; el.querySelector('.cam-ring').classList.add('live');
       el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">Recording. Just play: the voice calls your spots and the clock runs itself.</p><div class="rv-nav"><button class="btn g" data-end>${goal ? 'Stop for now' : 'End session early'}</button></div>`;
@@ -1637,7 +1648,7 @@ async function drillsPage() {
   const rs = await drills.mine(ME.id).catch(() => []);
   const best = drillBests(rs), streak = drillStreak(rs);
   const week = rs.filter(r => Date.now() - new Date(r.created_at) < 7 * 864e5);
-  const wm = week.reduce((a, r) => a + r.makes, 0);
+  const wm = week.filter(r => (drillById(r.drill_id) || {}).kind !== 'game').reduce((a, r) => a + r.makes, 0);
   const tags = [...new Set(DRILLS.map(d => d.tag))];
   const vsH = qs().get('vs'); const vs = vsH ? await profiles.byHandle(vsH).catch(() => null) : null; const LIVE = !!vs && qs().get('live') === '1';
   const bl = await battles.mine(ME.id).catch(() => []);
@@ -1734,7 +1745,7 @@ async function reportPage() {
     ${S.ft != null ? `<h2>Free throws</h2>${bar('Last 30 days', S.ft, S.ft >= 75 ? 'Good stroke' : 'Room to grow', S.ft < 70)}` : ''}
     ${S.tired ? `<h2>Late in drills</h2>${bar('First half of each drill', S.tired.a, 'fresh', false)}${bar('Second half', S.tired.b, S.tired.b <= S.tired.a - 8 ? 'you fade when tired' : 'you hold up', S.tired.b <= S.tired.a - 8)}` : ''}
     ${progressCharts(rs)}
-    <h2>Bests</h2><div class="dr-bests">${Object.values(S.best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('') || '<span class="mu">None yet.</span>'}</div>
+    <h2>Bests</h2><div class="dr-bests">${Object.values(S.best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d && !['sess', 'hsess'].includes(x.d.kind)).map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('') || '<span class="mu">None yet.</span>'}</div>
     <a class="btn g w" href="#/drills" style="margin-top:16px">All drills</a>`;
   track('report_open', { n: rs.length });
   V.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => {
@@ -1816,8 +1827,8 @@ function camDrill(d, opt = {}) {
   const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; const cx = cv.getContext('2d', { willReadFrequently: true });
   let facing = 'environment';
   const openCam = async () => {
-    try { if (stream) stream.getTracks().forEach(t => t.stop()); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: true }); v.srcObject = stream; try { await v.play(); } catch (e2) { /* autoplay */ } }
-    catch (e) { msg.innerHTML = 'Jamoja needs the camera for camera battles. Allow camera access in your browser settings, then try again.'; }
+    try { if (stream) stream.getTracks().forEach(t => t.stop()); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: true }); if (!el.isConnected) { stream.getTracks().forEach(t => t.stop()); return; } v.srcObject = stream; try { await v.play(); } catch (e2) { /* autoplay */ } }
+    catch (e) { msg.innerHTML = 'Jamoja needs the camera for this drill. Allow camera access in your browser settings, then try again.'; }
   };
   openCam();
   const upv = el.querySelector('[data-upv]'); if (upv) upv.onchange = () => { const f = upv.files && upv.files[0]; if (!f) return; LIVE_OV.delete(kill); kill(); countFromVideo(d, f, opt); };
@@ -2172,7 +2183,7 @@ async function battlePage(id) {
 function drillsCard(rs, me) {
   if (!rs.length) return me ? `<a class="card dr-cta" href="#/drills"><b>🏀 Drills</b><span class="mu">Get better between runs. Your bests show here.</span></a>` : '';
   const best = drillBests(rs), streak = drillStreak(rs);
-  const top = Object.values(best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d).slice(0, 4);
+  const top = Object.values(best).map(r => ({ r, d: drillById(r.drill_id) })).filter(x => x.d && !['sess', 'hsess'].includes(x.d.kind)).slice(0, 4);
   return `<div class="card pk"><div class="row" style="justify-content:space-between"><span class="eyebrow">DRILL BESTS</span><span class="mu" style="font-size:12px">${streak ? `🔥 ${streak}-day streak · ` : ''}${rs.length} drill${rs.length > 1 ? 's' : ''}</span></div>
     <div class="dr-bests">${top.map(({ r, d }) => `<div><b>${drillScore(d, r)}</b><span>${esc(d.name)}</span></div>`).join('')}</div>${me ? '<a class="btn s g" href="#/drills" style="margin-top:10px">Open drills</a>' : ''}</div>`;
 }
@@ -2189,7 +2200,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261210d');
+    const S = await import('./spot.js?v=20261210e');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -2215,7 +2226,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261210d');
+  const S = await import('./spot.js?v=20261210e');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];

@@ -497,20 +497,21 @@ h2{margin:var(--s5) 0 var(--s3)}
 .hs-stage{position:relative;flex:1;min-height:52vh;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 40%,rgba(255,90,31,.22),#0d0d10 70%);margin:0 12px;transition:background .3s}.hs-stage.rest{background:radial-gradient(circle at 50% 40%,rgba(120,160,255,.16),#0d0d10 70%)}.hs-stage .ss-hud{background:none}.hs-stage .ss-sp{font-size:52px}.ss-ty a{font-weight:800}
 .bt{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}.bt-top{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;color:#fff}.bt-x{background:none;border:0;color:#fff;font-size:22px;min-width:44px;min-height:44px}.bt-stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}.bt-stage canvas{max-width:100%;max-height:100%;object-fit:contain}.bt-stage video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.bt-msg{position:absolute;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));margin:0;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.7);color:#fff;text-align:center;font-weight:700}
 .btc{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink)}.btc .mu{font-size:13px}.bt-res{text-align:center;padding-top:18px}
+.jsh{position:fixed;inset:0;z-index:130;background:rgba(0,0,0,.6);display:flex;align-items:flex-end}.jsh-c{width:100%;background:var(--p);border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:10px}.ss-sp.long{font-size:30px}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="#/" aria-label="Jamoja home">JAM<i></i>JA</a><div class="tr" id="tr"></div></header>
 <nav class="bn" id="nav" hidden aria-label="Main"></nav>
 <main id="view" aria-live="polite"><p class="mu">Loading…</p></main>
-<script>window.JM_V='20261210d';
+<script>window.JM_V='20261210e';
 // Safety net: if the app has not started in 10 s (a stale or failed file), offer a clean reload instead of "Loading…" forever.
 window.addEventListener('error', e => { window.JM_ERR = (e && e.message) || 'error'; }, true);
 setTimeout(() => { if (window.JM_BOOTED) return; const v = document.getElementById('view'); if (!v) return;
   v.innerHTML = '<div style="text-align:center;padding:40px 16px"><p style="font-size:17px;margin:0 0 6px">Jamoja is taking too long to start.</p><p class="mu" style="margin:0 0 16px;font-size:14px">' + (window.JM_ERR ? 'Something did not load right.' : 'Your connection may be slow.') + '</p><button class="btn" id="jmreload" style="min-width:200px">Tap to reload</button></div>';
   document.getElementById('jmreload').onclick = () => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.href); };
 }, 10000);</script>
-<script src="vendor/supabase.js?v=20261210d"></script>
-<script type="module" src="app.js?v=20261210d"></script>
+<script src="vendor/supabase.js?v=20261210e"></script>
+<script type="module" src="app.js?v=20261210e"></script>
 </body>
 </html>
