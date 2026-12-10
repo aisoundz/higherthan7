@@ -1,7 +1,7 @@
-import * as E from './engine.js?v=20261210c';
-import * as R from './rec.js?v=20261210c';
-import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210c';
-import { PRO_LINK } from './config.js?v=20261210c';
+import * as E from './engine.js?v=20261210d';
+import * as R from './rec.js?v=20261210d';
+import { channel, rooms, battles, drills, auth, profiles, games, players, highlights, fires, posts, postFires, follows, comments, profileViews, notes, pushSubs, dms, blocks, rsvps, live, nextUp, events, stories, ratings, storage, mode, ready } from './db.js?v=20261210d';
+import { PRO_LINK } from './config.js?v=20261210d';
 const LEVELS = ['Recreation', 'High school', 'College', 'Pro'];
 const LV = { Recreation: 'REC', 'High school': 'HS', College: 'COLLEGE', Pro: 'PRO' };
 const lvBadge = p => p && p.level ? `<span class="lv">${LV[p.level]}</span>` : '';
@@ -26,7 +26,7 @@ async function toJpeg(file, max = 1440) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85));
 }
-const APP_V = '20261210c';
+const APP_V = '20261210d';
 // If the phone kept an older copy of the page, reload once to get everything matching.
 if (window.JM_V !== APP_V) { try { if (sessionStorage.getItem('jm.rl') !== APP_V) { sessionStorage.setItem('jm.rl', APP_V); location.replace(location.pathname + '?v=' + Date.now() + location.hash); } } catch (e) { /* private mode */ } }
 const PLAYS = {
@@ -272,6 +272,7 @@ async function route() {
     if (parts[0] === 'boards') return await boardsPage();
     if (parts[0] === 'program') return await programPage();
     if (parts[0] === 'session') return sessionPage();
+    if (parts[0] === 'beat') return await beatPage();
     if (parts[0] === 'b' && parts[1]) return await battlePage(parts[1]);
     if (parts[0] === 'vs' && parts[1]) return await liveRoom(parts[1]);
     if (parts[0] === 'people') return await peoplePage();
@@ -1120,8 +1121,8 @@ function streakInfo(rs) {
   return { n, freezes: fr };
 }
 const drillStreak = rs => streakInfo(rs).n;
-const drillScore = (d, r) => d.kind === 'hsess' ? `${Math.round((r.secs || 0) / 60)} min` : d.kind === 'shots' || d.kind === 'sess' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
-const drillLen = d => d.kind === 'sess' || d.kind === 'hsess' ? 'session' : d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
+const drillScore = (d, r) => d.kind === 'game' ? `${r.makes} pts` : d.kind === 'hsess' ? `${Math.round((r.secs || 0) / 60)} min` : d.kind === 'shots' || d.kind === 'sess' ? `${r.makes}/${r.attempts}` : `${r.makes}`;
+const drillLen = d => d.kind === 'game' ? '45 sec' : d.kind === 'sess' || d.kind === 'hsess' ? 'session' : d.kind === 'shots' ? d.n + ' shots' : d.secs < 60 ? d.secs + ' sec' : d.secs / 60 + ' min';
 // ---------- Grow loop: Drill of the Day, boards, challenge links, the voice, Reels and score cards, the program.
 const DOTD_POOL = ['free-throws', 'mikan', 'five-spot', 'beat-clock-jumpers', 'elbows', 'layup-lines', 'around-world'];
 const dayKey = (d = new Date()) => d.toLocaleDateString('en-CA');
@@ -1471,6 +1472,44 @@ function handlesRun({ plan, lvl }) {
     if (b.dataset.go !== undefined && st === 'ready') { R.keepAwake(true); el.querySelector('.cam-p').innerHTML = `<p class="cam-msg">Just play. The voice calls every move and the clock runs itself.</p><div class="rv-nav"><button class="btn g" data-end>End session early</button></div>`; track('handles_start', { lvl, blocks: blocks.length }); runBlock(); }
   });
 }
+// ---------- Beat Targets: the handles game (beat.js). One board per level; everyone gets the same pattern each day.
+SESS_DRILLS.push(
+  { id: 'bt-rookie', name: 'Beat Targets · Rookie', kind: 'game', secs: 45, tag: 'Handles', how: 'Hit the targets with your dribbling hand on the beat.' },
+  { id: 'bt-pro', name: 'Beat Targets · Pro', kind: 'game', secs: 45, tag: 'Handles', how: 'Hit the targets with your dribbling hand on the beat.' },
+  { id: 'bt-legend', name: 'Beat Targets · Legend', kind: 'game', secs: 45, tag: 'Handles', how: 'Hit the targets with your dribbling hand on the beat.' },
+);
+function beatCard(box) {
+  if (!box) return;
+  box.innerHTML = `<a class="card btc" href="#/beat"><span class="eyebrow">🎯 NEW GAME · BEAT TARGETS</span><b>Dribble to the beat. Hit the targets.</b><span class="mu">45 seconds · the camera follows your hands · every run is a Reel ›</span></a>`;
+}
+async function beatPage() {
+  if (!ME) return go('#/login?mode=up&next=' + encodeURIComponent('#/beat'));
+  const lvl = sessLvl(), d = drillById('bt-' + lvl), rows = await boardRows(d.id, dayStart());
+  const mine = drillBests(await drills.mine(ME.id).catch(() => []))[d.id];
+  V.innerHTML = `<h1>Beat Targets</h1><p class="mu" style="margin-top:-6px">Prop your phone facing you, about 8 feet away, so it sees your whole body. Targets pop up around you on the beat. Hit each one with your dribbling hand as the white ring closes on it.</p>
+    <div class="seg2">${['rookie', 'pro', 'legend'].map(l => `<a href="#" data-lvl="${l}" class="${lvl === l ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</a>`).join('')}</div>
+    <p class="mu ss-lv">${lvl === 'rookie' ? 'Rookie: slower beat, targets low on each side.' : lvl === 'pro' ? 'Pro: faster beat, low, high and between the legs.' : 'Legend: fastest beat, wide targets, both hands at once.'} Perfect timing is 20 points, good is 10. 8 in a row doubles it, 16 triples it. Miss too many and the crowd boos you off.</p>
+    <button class="btn w" data-go>Play${mine ? ` · your best ${mine.makes}` : ''}</button>
+    <h2>Today's board · ${lvl[0].toUpperCase() + lvl.slice(1)}</h2><p class="mu" style="margin-top:-6px">Everyone gets the same target pattern today.</p>${boardHtml(d, rows)}`;
+  V.querySelectorAll('[data-lvl]').forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem('jm.lvl', a.dataset.lvl); } catch (er) { /* private */ } beatPage(); });
+  V.querySelector('[data-go]').onclick = () => playBeat(lvl, mine);
+}
+async function playBeat(lvl, mine) {
+  track('beat_start', { lvl });
+  let logo = null; try { logo = await imgOf(await jmMark()); } catch (e) { /* no logo */ }
+  const { beatGame } = await import('./beat.js?v=' + APP_V);
+  const r = await beatGame({ lvl, seed: dayNum() * 10 + ['rookie', 'pro', 'legend'].indexOf(lvl), logo, test: /[?&]mock=1/.test(location.search) });
+  if (!r) return beatPage();
+  const d = drillById('bt-' + lvl); let saved = '';
+  try { await drills.add({ drill_id: d.id, makes: r.score, attempts: r.total, secs: r.secs, level: lvl, place: myCourt() || null }); } catch (e) { saved = 'Could not save: ' + esc(e.message); }
+  track('beat_done', { lvl, score: r.score, hits: r.hits, total: r.total, boo: r.boo });
+  const pb = !mine || r.score > mine.makes;
+  V.innerHTML = `<div class="dr-res bt-res"><span class="eyebrow">${r.boo ? 'THE CROWD BOOED YOU OFF' : pb ? 'NEW PERSONAL BEST' : 'BEAT TARGETS'}</span><div class="dr-big">${r.score}</div>
+    <p class="mu">${r.hits} of ${r.total} targets · ${r.perfects} perfect · best combo ${r.bestCombo}${mine && !pb ? ` · your best ${mine.makes}` : ''}</p>${saved ? `<p class="mu">${saved}</p>` : ''}
+    <div class="rs-sh">${r.blob ? '<button class="btn" data-reel>🎬 Save my Reel</button>' : ''}<button class="btn g" data-again>Play again</button><a class="btn g" href="#/beat">Board</a></div><p class="mu rs-rm"></p></div>`;
+  const rb = V.querySelector('[data-reel]'); if (rb) rb.onclick = () => shareFile(new File([r.blob], `jamoja-beat-targets-${r.score}.${/mp4/.test(r.type) ? 'mp4' : 'webm'}`, { type: r.type || 'video/webm' }), `Beat Targets: ${r.score} points on Jamoja. Beat me.`, V.querySelector('.rs-rm'));
+  V.querySelector('[data-again]').onclick = () => playBeat(lvl, pb ? { makes: r.score } : mine);
+}
 async function sessionCard(box) {
   if (!box) return;
   const lv = sessLvl(), draw = (x = '') => { box.innerHTML = `<a class="card ssc" href="#/session"><span class="eyebrow">TODAY'S SESSION · ${lv.toUpperCase()}</span><b>Jamoja runs the workout. You just play.</b><span class="mu">Shooting or handles · 15 min · 30 min · 1 hour ›</span>${x}</a>`; };
@@ -1605,11 +1644,11 @@ async function drillsPage() {
   V.innerHTML = `${vs ? `<div class="card dr-vsbar">${avatar(vs, 40)}<span><b>Challenge ${esc(vs.name)}</b><br><span class="mu">${LIVE ? 'Live, split screen, right now. Pick a move, they get an invite to join.' : 'Pick a drill. You shoot first, they get 48 hours to beat it. The camera scores both of you on video.'}</span></span><a class="btn s g" href="#/drills">Cancel</a></div>
     <div class="seg2"><a class="${LIVE ? '' : 'on'}" href="#/drills?vs=${encodeURIComponent(vs.handle)}">48 hours</a><a class="${LIVE ? 'on' : ''}" href="#/drills?vs=${encodeURIComponent(vs.handle)}&live=1"><span class="lvdot"></span> Live now</a></div>` : ''}${vs ? `<h1 style="margin-top:4px">${LIVE ? 'Pick a move' : 'Pick a drill'}</h1>` : `<h1>Drills</h1><p class="mu" style="margin-top:-6px">Prop your phone, tap the rim, shoot. The camera watches every shot and keeps score.</p>
     ${streak || week.length ? `<div class="dr-sum"><div><b>${streak}</b><span>day streak</span></div><div><b>${week.length}</b><span>drills this week</span></div><div><b>${wm}</b><span>makes this week</span></div></div>` : ''}`}
-    ${vs ? '' : '<div id="ssc"></div><div id="dotd"></div><div id="coach"></div><div id="prog"></div><a class="card bdl" href="#/boards">🏆 <b>Leaderboards</b><span class="mu">Today, this week, your court ›</span></a>' + battleList(bl)}
+    ${vs ? '' : '<div id="ssc"></div><div id="btc"></div><div id="dotd"></div><div id="coach"></div><div id="prog"></div><a class="card bdl" href="#/boards">🏆 <b>Leaderboards</b><span class="mu">Today, this week, your court ›</span></a>' + battleList(bl)}
     ${tags.filter(t => !vs || (LIVE ? t === 'Handles' : t !== 'Handles')).map(t => `<h2>${esc(t)}</h2><div class="dr-list">${DRILLS.filter(d => d.tag === t).map(d => `<button class="dr-card" data-dr="${d.id}"><span><b>${esc(d.name)}</b><span class="mu">${drillLen(d)}${d.spots ? ' · ' + d.spots.length + ' spots' : ''}${vs ? ` · ${LIVE ? 'split screen' : ic('cam') + ' camera scored'}` : ''}</span></span><span class="dr-pb">${vs ? `<span class="dr-act">${LIVE ? '<i class="lvdot"></i>Go live' : 'Challenge'} ›</span>` : best[d.id] ? `<b>${drillScore(d, best[d.id])}</b><span>best</span>` : '<span class="dr-act">Start ›</span>'}</span></button>`).join('')}</div>`).join('')}
     ${rs.length ? `<h2>Recent</h2><div class="list">${rs.slice(0, 8).map(r => { const d = drillById(r.drill_id); return d ? `<div class="dr-rec"><span><b>${esc(d.name)}</b><br><span class="mu">${new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span><b>${drillScore(d, r)}${d.kind === 'shots' ? ` <span class="mu">${pctOf(r.makes, r.attempts)}%</span>` : ''}</b></div>` : ''; }).join('')}</div>` : ''}`;
   const rp = document.getElementById('coach'); if (rp) coachCard(rs, rp);
-  if (!vs) { knowCourt(); sessionCard(V.querySelector('#ssc')); dotdCard(V.querySelector('#dotd')).catch(() => {}); progCard(V.querySelector('#prog')); }
+  if (!vs) { knowCourt(); sessionCard(V.querySelector('#ssc')); beatCard(V.querySelector('#btc')); dotdCard(V.querySelector('#dotd')).catch(() => {}); progCard(V.querySelector('#prog')); }
   V.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => {
     const d = drillById(b.dataset.dr);
     const cam = R.supported();
@@ -2150,7 +2189,7 @@ async function runAutoSpots(hs, btn, done, g) {
   if (busy) return; busy = true; R.keepAwake(true); btn.disabled = true; const t0 = Date.now();
   const say = t => { btn.textContent = t; };
   try {
-    const S = await import('./spot.js?v=20261210c');
+    const S = await import('./spot.js?v=20261210d');
     const shots = hs.filter(h => SHOTS.has(h.play_type || 'Bucket') && h.play_type !== 'Miss');
     const todo = shots.filter(h => h.shot_x == null);
     say('Opening clips…');
@@ -2176,7 +2215,7 @@ async function runAutoSpots(hs, btn, done, g) {
 }
 // Exact shot spots: tap the 4 paint corners on a frame, once per game (same camera). Every shot with a known shooter is remapped.
 async function calibrateCourt(g, hs, done) {
-  const S = await import('./spot.js?v=20261210c');
+  const S = await import('./spot.js?v=20261210d');
   const clip = hs.find(h => h.path); if (!clip) return toast('No clip to calibrate on.');
   const el = document.createElement('div'); el.className = 'rv'; document.body.append(el); document.documentElement.style.overflow = 'hidden';
   const names = ['Baseline, left corner of the paint', 'Baseline, right corner of the paint', 'Free throw line, right end', 'Free throw line, left end'];
